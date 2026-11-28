@@ -56,12 +56,21 @@ node --test tests/core.test.mjs
 
 XVault is free and open-source. If it saves you time and you would like to support ongoing development, you can contribute through:
 
-- **Buy Me a Coffee:** [buymeacoffee.com/bulentbengi](https://buymeacoffee.com/bulentbengi)
-- **PayPal:** *(Coming soon)*
-- **Patreon:** *(Coming soon)*
-- **Gumroad / Lemon Squeezy:** *(Coming soon)*
-- **Kreosus / Shopier (TR):** *(Coming soon)*
-- **Crypto (USDT / BTC):** *(Coming soon)*
+<p>
+  <a href="https://buymeacoffee.com/bulentbengi" target="_blank">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000" alt="Buy Me a Coffee" />
+  </a>
+</p>
+
+**More platforms coming soon:**
+
+<p>
+  <img src="https://img.shields.io/badge/PayPal-Coming%20Soon-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal Coming Soon" />
+  <img src="https://img.shields.io/badge/Patreon-Coming%20Soon-FF424D?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon Coming Soon" />
+  <img src="https://img.shields.io/badge/Gumroad-Coming%20Soon-FF90E8?style=for-the-badge&logo=gumroad&logoColor=000000" alt="Gumroad Coming Soon" />
+  <img src="https://img.shields.io/badge/Kreosus%20%2F%20Shopier-Coming%20Soon-1e293b?style=for-the-badge" alt="Kreosus / Shopier Coming Soon" />
+  <img src="https://img.shields.io/badge/Crypto%20(USDT%20%2F%20BTC)-Coming%20Soon-26A17B?style=for-the-badge&logo=tether&logoColor=white" alt="Crypto Coming Soon" />
+</p>
 
 ---
 
