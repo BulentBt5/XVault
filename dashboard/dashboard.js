@@ -469,23 +469,35 @@ function renderProfiles() {
   }
 
   grid.innerHTML = profilesCache
-    .map(
-      (p) => `
+    .map((p) => {
+      const initial = escapeHtml((p.username || '?').charAt(0).toUpperCase());
+      const avatarImg = p.avatarUrl
+        ? `<img src="${escapeHtml(p.avatarUrl)}" alt="" loading="lazy" />`
+        : '';
+      return `
       <div class="profile-card">
-        <div class="profile-top">
-          <div class="profile-handle">@${escapeHtml(p.username)}</div>
-          <span class="pill pill-completed" title="${p.totalDownloaded || 0}">${escapeHtml(t('profMediaCount', { n: formatCompactCount(p.totalDownloaded || 0) }, activeLang))}</span>
+        <div class="profile-head">
+          <div class="profile-avatar">
+            <span>${initial}</span>
+            ${avatarImg}
+          </div>
+          <div class="profile-meta">
+            <div class="profile-top">
+              <div class="profile-handle" title="@${escapeHtml(p.username)}">@${escapeHtml(p.username)}</div>
+              <span class="pill pill-completed" style="flex-shrink:0;" title="${p.totalDownloaded || 0}">${escapeHtml(t('profMediaCount', { n: formatCompactCount(p.totalDownloaded || 0) }, activeLang))}</span>
+            </div>
+            <div class="profile-date">
+              ${escapeHtml(t('profLastAction', { date: formatDateTimeTR(p.lastScanAt) }, activeLang))}
+            </div>
+          </div>
         </div>
-        <div style="font-size:12px; color:var(--text-secondary);">
-          ${escapeHtml(t('profLastAction', { date: formatDateTimeTR(p.lastScanAt) }, activeLang))}
-        </div>
-        <div style="display:flex; gap:8px; margin-top:4px;">
-          <a class="btn btn-primary btn-sm" style="flex:1;" href="https://x.com/${escapeHtml(p.username)}/media" target="_blank">${escapeHtml(t('profOpenMediaTab', {}, activeLang))} <span class="icon icon-external-link icon-sm"></span></a>
+        <div style="display:flex; gap:8px;">
+          <a class="btn btn-primary btn-sm" style="flex:1;" href="https://x.com/${escapeHtml(p.username)}/media" target="_blank" title="${escapeHtml(t('tipOpenMediaTab', { user: p.username }, activeLang))}">${escapeHtml(t('profOpenMediaTab', {}, activeLang))} <span class="icon icon-external-link icon-sm"></span></a>
           <button class="btn-icon-box is-danger" data-del-prof="${escapeHtml(p.username)}" title="${escapeHtml(t('profRemoveTitle', {}, activeLang))}"><span class="icon icon-trash-2 icon-sm"></span></button>
         </div>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 }
 

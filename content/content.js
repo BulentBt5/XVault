@@ -142,7 +142,11 @@
       toastUserStopped: 'Stopped by user',
       tweetBtnDone: 'XVault: Downloaded (Click to download again)',
       tweetBtnMulti: 'XVault: Download {n} media items',
-      tweetBtnSingle: 'Download with XVault'
+      tweetBtnSingle: 'Download with XVault',
+      hidePanel: 'Hide panel to screen edge',
+      bulkBtnTip: 'Open XVault Bulk Download panel for this page',
+      modeNewTip: 'Stop automatically when previously downloaded media is reached',
+      modeAllTip: 'Scan the entire profile to the end while skipping duplicates'
     },
     tr: {
       title: 'XVault Toplu İndirme',
@@ -197,7 +201,11 @@
       toastUserStopped: 'Kullanıcı tarafından durduruldu',
       tweetBtnDone: 'XVault: İndirildi (Tekrar indirmek için tıkla)',
       tweetBtnMulti: 'XVault: {n} medyayı indir',
-      tweetBtnSingle: 'XVault ile indir'
+      tweetBtnSingle: 'XVault ile indir',
+      hidePanel: 'Paneli ekran kenarına gizle',
+      bulkBtnTip: 'Bu sayfa için XVault Toplu İndirme panelini aç',
+      modeNewTip: 'Daha önce indirilen içeriklere ulaşınca taramayı otomatik durdurur',
+      modeAllTip: 'Tekrarları atlayarak profilin sonuna kadar tarar'
     }
   };
 
@@ -762,6 +770,7 @@
     btn.className = 'xvault-profile-btn';
     btn.dataset.username = ctx.username;
     btn.dataset.contextKind = ctx.kind;
+    btn.title = getHudDict().bulkBtnTip;
     btn.innerHTML = `${DOWNLOAD_SVG}<span>${getHudDict().bulkBtn}</span>`;
     if (isHistoryHeader) {
       btn.style.margin = '0 10px 0 auto';
@@ -1022,7 +1031,7 @@
       <div class="xvault-hud-header">
         <div class="xvault-hud-top-row">
           <div class="xvault-hud-brand">${L.title}</div>
-          <button type="button" class="xvault-hud-close" id="xvault-hud-close" title="Hide">${HUD_CLOSE_SVG}</button>
+          <button type="button" class="xvault-hud-close" id="xvault-hud-close" title="${escapeHtml(L.hidePanel)}">${HUD_CLOSE_SVG}</button>
         </div>
         <div class="xvault-hud-user-row">
           <div class="xvault-hud-user-left">
@@ -1065,10 +1074,10 @@
         <label class="xvault-hud-label">${L.mode}</label>
         <div class="xvault-seg-group" id="xvault-seg-group" data-active-mode="${bulk.mode}">
           <span class="xvault-seg-indicator" aria-hidden="true"></span>
-          <button type="button" class="xvault-seg-btn ${bulk.mode === 'new_only' ? 'is-active' : ''}" data-mode="new_only" ${isBusy ? 'disabled' : ''}>
+          <button type="button" class="xvault-seg-btn ${bulk.mode === 'new_only' ? 'is-active' : ''}" data-mode="new_only" title="${escapeHtml(L.modeNewTip)}" ${isBusy ? 'disabled' : ''}>
             ${L.modeNew}
           </button>
-          <button type="button" class="xvault-seg-btn ${bulk.mode === 'all' ? 'is-active' : ''}" data-mode="all" ${isBusy ? 'disabled' : ''}>
+          <button type="button" class="xvault-seg-btn ${bulk.mode === 'all' ? 'is-active' : ''}" data-mode="all" title="${escapeHtml(L.modeAllTip)}" ${isBusy ? 'disabled' : ''}>
             ${L.modeAll}
           </button>
         </div>

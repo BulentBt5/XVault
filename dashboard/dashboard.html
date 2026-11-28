@@ -34,14 +34,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
-      border-radius: 10px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
       border: none;
       background: transparent;
       color: var(--text-secondary);
       font-family: var(--font);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
+      line-height: 1;
       cursor: pointer;
       transition: all 0.15s;
       text-align: left;
@@ -49,7 +51,12 @@
     .nav-item-left {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
+    }
+    .nav-item-left .icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
     }
     .nav-item:hover {
       background: rgba(255, 255, 255, 0.05);
@@ -61,9 +68,14 @@
     }
     .nav-badge {
       background: rgba(255, 255, 255, 0.08);
-      padding: 2px 7px;
+      height: 18px;
+      padding: 0 7px 1px;
       border-radius: 99px;
-      font-size: 11px;
+      font-size: 10.5px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .main {
       flex: 1;
@@ -189,27 +201,79 @@
     /* Profiles Grid */
     .profiles-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 12px;
     }
     .profile-card {
       background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
+      border-radius: 13px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
+      gap: 9px;
+    }
+    .profile-head {
+      display: flex;
+      align-items: center;
       gap: 10px;
+      min-width: 0;
+    }
+    .profile-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.24));
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #7dd3fc;
+      font-size: 15px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .profile-avatar img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+    }
+    .profile-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
     .profile-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
     .profile-handle {
-      font-size: 15px;
-      font-weight: 800;
+      font-size: 14px;
+      font-weight: 400;
       color: #38bdf8;
+      line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .profile-date {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     /* Backup & Restore */
@@ -307,21 +371,56 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 38px;
-      padding: 0 12px;
+      gap: 10px;
+      height: 30px;
+      padding: 0 10px;
       background: var(--bg-base);
       border: 1px solid var(--border-strong);
-      border-radius: 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
       cursor: pointer;
-      transition: border-color 0.16s ease;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
     }
     .toggle-row:hover {
       border-color: rgba(255, 255, 255, 0.24);
     }
     .toggle-row input[type="checkbox"] {
-      width: 18px;
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 34px;
       height: 18px;
-      accent-color: var(--accent);
+      margin: 0;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.2);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      cursor: pointer;
+      flex-shrink: 0;
+      outline: none;
+      transition: background-color 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+                  border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+                  box-shadow 0.22s ease;
+    }
+    .toggle-row input[type="checkbox"]::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.22s ease;
+    }
+    .toggle-row input[type="checkbox"]:checked {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 10px rgba(29, 155, 240, 0.28);
+    }
+    .toggle-row input[type="checkbox"]:checked::after {
+      transform: translateX(16px);
+      background: #ffffff;
     }
 
     /* Guide / Rehber Styles */
@@ -459,10 +558,10 @@
         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;" data-i18n="lastBackupLabel">Last Backup</div>
         <div style="font-size: 12px; font-weight: 700;" id="sidebar-last-backup">—</div>
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates" style="width:100%;">
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates" style="width:100%;" data-i18n-title="tipCheckUpdates">
         <span class="icon icon-refresh-cw icon-sm"></span> <span data-i18n="updCheckBtn">Check Updates</span>
       </button>
-      <a href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" class="btn btn-warn btn-sm" style="width:100%; text-decoration:none;">
+      <a href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" class="btn btn-warn btn-sm" style="width:100%; text-decoration:none;" data-i18n-title="tipSupport">
         <span class="icon icon-sparkles icon-sm"></span> <span data-i18n="supportBtn">Support XVault</span>
       </a>
     </div>
@@ -477,8 +576,8 @@
           <p class="page-desc" data-i18n="ovDesc">Your Twitter/X media download statistics and live queue status.</p>
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="btn btn-warn" id="ov-toggle-pause"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
-          <button class="btn btn-success" id="ov-quick-backup"><span class="icon icon-hard-drive-download"></span> <span data-i18n="ovQuickBackup">Quick JSON Backup</span></button>
+          <button class="btn btn-warn" id="ov-toggle-pause" data-i18n-title="tipPauseResume"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
+          <button class="btn btn-success" id="ov-quick-backup" data-i18n-title="tipQuickBackup"><span class="icon icon-hard-drive-download"></span> <span data-i18n="ovQuickBackup">Quick JSON Backup</span></button>
         </div>
       </div>
 
@@ -490,7 +589,7 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <a class="btn btn-primary btn-sm" id="ov-update-link" href="#" target="_blank"><span class="icon icon-download icon-sm"></span> <span data-i18n="updDownloadBtn">Download Update</span></a>
-            <button type="button" class="btn-icon-box" id="ov-update-dismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+            <button type="button" class="btn-icon-box" id="ov-update-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
           </div>
         </div>
       </div>
@@ -503,7 +602,7 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <button type="button" class="btn btn-success btn-sm" id="ov-whats-new-btn"><span class="icon icon-book-open icon-sm"></span> <span data-i18n="whatsNewBtn">See What's New</span></button>
-            <button type="button" class="btn-icon-box" id="ov-whats-new-dismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+            <button type="button" class="btn-icon-box" id="ov-whats-new-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
           </div>
         </div>
       </div>
@@ -564,10 +663,10 @@
           <p class="page-desc" data-i18n="qDesc">Manage active, pending, paused, and failed downloads.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-warn" id="q-toggle-pause"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
-          <button class="btn btn-secondary" id="q-retry-failed"><span class="icon icon-refresh-cw"></span> <span data-i18n="qRetryAll">Retry Failed</span></button>
-          <button class="btn btn-secondary" id="q-clear-done" data-i18n="qClearDone">Clear Completed</button>
-          <button class="btn btn-danger" id="q-clear-all"><span class="icon icon-trash-2"></span> <span data-i18n="qClearAll">Clear All Queue</span></button>
+          <button class="btn btn-warn" id="q-toggle-pause" data-i18n-title="tipPauseResume"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
+          <button class="btn btn-secondary" id="q-retry-failed" data-i18n-title="tipRetryFailed"><span class="icon icon-refresh-cw"></span> <span data-i18n="qRetryAll">Retry Failed</span></button>
+          <button class="btn btn-secondary" id="q-clear-done" data-i18n="qClearDone" data-i18n-title="tipClearDone">Clear Completed</button>
+          <button class="btn btn-danger" id="q-clear-all" data-i18n-title="tipClearAllQueue"><span class="icon icon-trash-2"></span> <span data-i18n="qClearAll">Clear All Queue</span></button>
         </div>
       </div>
       <div class="table-wrap">
@@ -594,7 +693,7 @@
           <h1 class="page-title" data-i18n="histTitle">Download History (Deduplication DB)</h1>
           <p class="page-desc" data-i18n="histDesc">Items in this list are automatically skipped during bulk downloads.</p>
         </div>
-        <button class="btn btn-danger btn-sm" id="hist-clear-all"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="histClearAll">Clear All History</span></button>
+        <button class="btn btn-danger btn-sm" id="hist-clear-all" data-i18n-title="tipClearHistory"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="histClearAll">Clear All History</span></button>
       </div>
 
       <div class="toolbar">
@@ -975,7 +1074,46 @@
         <div data-lang-only="en">
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.8.2</span>
+              <span class="pill pill-running">v1.8.6</span>
+              <span>Unified 30px Control Heights, Animated Toggle Switches & Button Icon Alignment</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Standardized all Dashboard buttons, text/number inputs, dropdowns, toggle rows, and sidebar menu items to a crisp <code>30px</code> height.</li>
+              <li>Replaced native browser checkboxes in settings & backup options with custom dark-theme animated pill toggle switches.</li>
+              <li>Optically aligned icons and text labels across all buttons for uniform vertical centering.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.5</span>
+              <span>Localized Tooltips Across Every Extension Surface</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added clear, localized hover tooltips (<code>title</code>) to <strong>Open Media Tab</strong> and all key action buttons across Dashboard, Popup, Side Panel, and the X page Bulk Download HUD.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.4</span>
+              <span>Tracked Profile Cards: Avatars, Compact 10px Padding & Pill Centering</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added circular profile avatars to Tracked Profiles cards (captured automatically from X GraphQL with clean initial-letter fallback).</li>
+              <li>Refined card layout with compact <code>10px</code> padding, normal-weight colored usernames aligned with the media count badge, and optical vertical centering on all status/count pills.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.3</span>
+              <span>Side Panel Footer Cleanup (Replaced Redundant Bulk Button with JSON Backup)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Removed the redundant <strong>Bulk Download</strong> button from the Side Panel footer and replaced it with a direct <strong>JSON Backup</strong> action that updates <code>XVault/_Backups/xvault-database.json</code>.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.2</span>
               <span>GitHub Repository Integration & Support Link</span>
             </div>
             <ul class="changelog-list">
@@ -1088,7 +1226,46 @@
         <div data-lang-only="tr">
         <div class="changelog-item">
           <div class="changelog-ver">
-            <span class="pill pill-running">v1.8.2</span>
+            <span class="pill pill-running">v1.8.6</span>
+            <span>Tek Tip 30px Kontrol Yüksekliği, Animasyonlu Toggle Anahtarlar & Buton İkon Hizalama</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli'ndeki tüm butonlar, metin/sayı kutuları, açılır listeler, anahtar satırları ve sol menü öğeleri tek tip <code>30px</code> yüksekliğe eşitlendi.</li>
+            <li>Tarayıcı varsayılanı checkbox'lar koyu temaya uyumlu, yumuşak kayma animasyonlu modern toggle anahtarlarla değiştirildi.</li>
+            <li>Tüm butonlardaki ikon ve metinler dikeyde aynı hizaya (optik merkeze) getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.5</span>
+            <span>Tüm Eklenti Genelinde Yerelleştirilmiş İpuçları (Tooltip)</span>
+          </div>
+          <ul class="changelog-list">
+            <li><strong>Medya Sekmesini Aç</strong> butonu başta olmak üzere Yönetim Paneli, Popup, Yan Panel ve X sayfası Toplu İndirme kartındaki tüm işlem butonlarına açıklayıcı İngilizce/Türkçe tooltip'ler eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.4</span>
+            <span>Takip Edilen Profil Kartları: Profil Fotosu, 10px Kompakt Düzen & Rozet Hizalama</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Takip Edilen Profiller kartlarının soluna yuvarlak profil fotoğrafı (X GraphQL'den otomatik kaydedilir, eski kayıtlar için baş harfli temiz yer tutucu) eklendi.</li>
+            <li>Kart iç boşluğu <code>10px</code> olarak sıkılaştırıldı, kullanıcı adı normal yazı kalınlığında medya sayacıyla aynı satıra hizalandı ve tüm <code>.pill</code> rozet metinleri dikeyde optik merkeze alındı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.3</span>
+            <span>Yan Panel Alt Çubuk Sadeleştirme (Tekrar Eden Toplu İndir Yerine Hızlı JSON Yedekle)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yan Panel alt çubuğundaki tekrar eden <strong>Toplu İndir</strong> butonu kaldırılarak yerine tek tıkla <code>XVault/_Backups/xvault-database.json</code> dosyasını güncelleyen <strong>JSON Yedekle</strong> butonu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.2</span>
             <span>GitHub Depo Bağlantısı & Destek Butonu</span>
           </div>
           <ul class="changelog-list">
@@ -1613,7 +1790,7 @@
           <h1 class="page-title" data-i18n="setTitle">Settings</h1>
           <p class="page-desc" data-i18n="setDesc">Filename templates, language, download speed, and deduplication rules.</p>
         </div>
-        <button class="btn btn-primary" id="btn-save-settings"><span class="icon icon-save"></span> <span data-i18n="btnSaveSettings">Save Settings</span></button>
+        <button class="btn btn-primary" id="btn-save-settings" data-i18n-title="tipSaveSettings"><span class="icon icon-save"></span> <span data-i18n="btnSaveSettings">Save Settings</span></button>
       </div>
 
       <div class="card">
@@ -1785,8 +1962,8 @@
               Variables: <code>{folder}</code> <code>{owner}</code> <code>{collection}</code> <code>{username}</code> <code>{date}</code> <code>{tweetId}</code> <code>{index}</code> <code>{type}</code> <code>{text}</code> <code>{ext}</code>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetAuthor">With Author Subfolder (Default)</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetFlat">Flat Collection (No Author Subfolder)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetAuthor" data-i18n-title="tipPresetAuthor">With Author Subfolder (Default)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetFlat" data-i18n-title="tipPresetFlat">Flat Collection (No Author Subfolder)</button>
             </div>
           </div>
 

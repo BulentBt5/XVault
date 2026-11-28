@@ -170,6 +170,7 @@
       const userCore = userResult?.core || {};
       const username = (userCore.screen_name || userLegacy.screen_name || '').trim();
       const displayName = (userCore.name || userLegacy.name || username || 'unknown').trim();
+      const avatarUrl = (userResult?.avatar?.image_url || userLegacy.profile_image_url_https || '').trim();
 
       const mediaList = legacy.extended_entities?.media || legacy.entities?.media || [];
       if (!Array.isArray(mediaList) || mediaList.length === 0) return;
@@ -201,6 +202,7 @@
           mediaIndex: idx,
           username: (username || 'unknown').toLowerCase(),
           displayName: displayName || username || 'unknown',
+          avatarUrl,
           mediaType,
           url: downloadUrl,
           thumbnailUrl,

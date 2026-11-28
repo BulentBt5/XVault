@@ -14,7 +14,7 @@ const btnPauseResume = document.getElementById('btn-pause-resume');
 const btnRetryFailed = document.getElementById('btn-retry-failed');
 const btnClearDone = document.getElementById('btn-clear-done');
 const btnDashboard = document.getElementById('btn-dashboard');
-const btnStartBulk = document.getElementById('btn-start-bulk');
+const btnQuickBackup = document.getElementById('btn-quick-backup');
 const elList = document.getElementById('queue-list');
 const elFooterStats = document.getElementById('footer-stats');
 const elCntActive = document.getElementById('cnt-active');
@@ -115,15 +115,6 @@ function render(state) {
 
   btnRetryFailed.disabled = (q.failed || 0) === 0;
   btnClearDone.disabled = (q.completed || 0) === 0;
-
-  btnStartBulk.disabled = isBusy;
-  if (state.bulkScanState?.active) {
-    btnStartBulk.innerHTML = `<span class="icon icon-zap icon-sm"></span> ${t('statusScanning', {}, activeLang)}`;
-  } else if (remaining > 0) {
-    btnStartBulk.innerHTML = `<span class="icon icon-download icon-sm"></span> ${t('statusDownloadingDots', {}, activeLang)}`;
-  } else {
-    btnStartBulk.innerHTML = `<span class="icon icon-zap icon-sm"></span> ${t('btnBulkDownload', {}, activeLang)}`;
-  }
 
   // Bulk scanner banner
   const bulk = state.bulkScanState || {};
@@ -240,11 +231,17 @@ btnPauseResume.addEventListener('click', async () => {
 btnRetryFailed.addEventListener('click', () => sendMsg('RETRY_ALL_FAILED'));
 btnClearDone.addEventListener('click', () => sendMsg('CLEAR_COMPLETED'));
 btnDashboard.addEventListener('click', () => sendMsg('OPEN_DASHBOARD'));
-btnStartBulk.addEventListener('click', async () => {
-  const res = await sendMsg('TRIGGER_BULK_ON_ACTIVE_TAB');
-  if (!res.ok && res.error) {
-    showToast(res.error, 'warn');
+btnQuickBackup?.addEventListener('click', async () => {
+  const res = await sendMsg('EXPORT_BACKUP', {
+    includeQueue: true,
+    includeSettings: true,
+    saveToFolder: true
+  });
+  if (!res.ok) {
+    showToast(t('backupCreateErr', {}, activeLang), 'error');
+    return;
   }
+  showToast(t('backupDownloadedToast', { n: res.data?.backup?.stats?.downloadedCount || 0 }, activeLang), 'success');
 });
 
 btnBulkPause.addEventListener('click', () => {

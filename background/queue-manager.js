@@ -154,6 +154,7 @@ export class QueueManager {
         mediaIndex: Number(raw.mediaIndex ?? 0),
         username: String(raw.username || 'unknown').toLowerCase(),
         displayName: String(raw.displayName || raw.username || 'unknown'),
+        avatarUrl: raw.avatarUrl || '',
         mediaType: raw.mediaType || 'photo',
         url: raw.url,
         thumbnailUrl: raw.thumbnailUrl || '',
@@ -370,15 +371,16 @@ export class QueueManager {
         this.lastBatchUsername = item.username;
       }
 
-      // Update profile checkpoint counter
+      // Update profile checkpoint counter & avatar immediately using O(log N) index count
       if (item.username && item.username !== 'unknown') {
+        const profCount = await countDownloadedByUsername(item.username);
         await upsertProfileCheckpoint(item.username, {
           displayName: item.displayName,
+          ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
+          totalDownloaded: profCount,
           lastScanAt: Date.now(),
           newestTweetId: item.tweetId
         });
-        // Recompute exact profile total asynchronously
-        this.syncProfileCount(item.username);
       }
 
       // Notify X tabs that this tweet/media is now downloaded
