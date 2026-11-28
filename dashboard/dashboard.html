@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title data-i18n="docTitleDashboard">XVault Pro — Dashboard</title>
+  <link rel="stylesheet" href="../shared/ui.css" />
+  <style>
+    body {
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 256px;
+      min-width: 256px;
+      flex: 0 0 256px;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: left;
+    }
+    .nav-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+    }
+    .nav-item.is-active {
+      background: var(--accent-soft);
+      color: #38bdf8;
+    }
+    .nav-badge {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+    }
+    .main {
+      flex: 1;
+      min-width: 0;
+      padding: 28px 34px;
+      max-width: 1160px;
+      width: 100%;
+    }
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .page-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+    .view-section {
+      display: none;
+    }
+    .view-section.is-active {
+      display: block;
+    }
+
+    /* Overview KPIs */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .stat-card-lbl {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .stat-card-val {
+      font-size: 28px;
+      font-weight: 800;
+      margin-top: 6px;
+    }
+    .stat-card-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Two-column layout */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    /* Table */
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .toolbar .input {
+      max-width: 300px;
+    }
+    .toolbar .cselect {
+      max-width: 185px;
+    }
+    .table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    th {
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--text-secondary);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+    .thumb-sm {
+      width: 38px;
+      height: 38px;
+      border-radius: 7px;
+      object-fit: cover;
+      background: var(--bg-elevated);
+      vertical-align: middle;
+    }
+
+    /* Profiles Grid */
+    .profiles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .profile-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .profile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .profile-handle {
+      font-size: 15px;
+      font-weight: 800;
+      color: #38bdf8;
+    }
+
+    /* Backup & Restore */
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: 14px;
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      background: rgba(255, 255, 255, 0.015);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .dropzone:hover, .dropzone.is-dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .preview-box {
+      margin-top: 14px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 14px;
+      display: none;
+    }
+    .preview-box.is-visible { display: block; }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+    .preview-stat {
+      background: var(--bg-base);
+      border-radius: 9px;
+      padding: 10px;
+      text-align: center;
+    }
+    .radio-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .radio-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+      cursor: pointer;
+    }
+    .radio-card input { margin-top: 3px; accent-color: var(--accent); }
+
+    /* Settings Form */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field-full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .field-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .code-preview {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #34d399;
+      margin-top: 4px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 38px;
+      padding: 0 12px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.16s ease;
+    }
+    .toggle-row:hover {
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+    }
+
+    /* Guide / Rehber Styles */
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 860px) {
+      .guide-grid { grid-template-columns: 1fr; }
+    }
+    .guide-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .guide-card-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .guide-card-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .guide-card p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .token-pill {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.12);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tpl-example {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      flex-wrap: wrap;
+    }
+    .tpl-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #34d399;
+      margin-top: 4px;
+      word-break: break-all;
+    }
+    .changelog-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .changelog-item:last-child { border-bottom: none; }
+    .changelog-ver {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .changelog-list {
+      margin-left: 18px;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand-row">
+      <div class="brand-icon"><span class="icon icon-download"></span></div>
+      <div>
+        <div class="brand-name">XVault Pro</div>
+        <div class="brand-sub"><span id="app-version-label">v1.7.0</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
+      </div>
+    </div>
+
+    <nav class="nav-list">
+      <button class="nav-item is-active" data-view="overview">
+        <span class="nav-item-left"><span class="icon icon-layout-dashboard"></span><span data-i18n="navOverview">Overview</span></span>
+      </button>
+      <button class="nav-item" data-view="queue">
+        <span class="nav-item-left"><span class="icon icon-download"></span><span data-i18n="navQueue">Download Queue</span></span>
+        <span class="nav-badge" id="nav-queue-count">0</span>
+      </button>
+      <button class="nav-item" data-view="history">
+        <span class="nav-item-left"><span class="icon icon-history"></span><span data-i18n="navHistory">Download History</span></span>
+        <span class="nav-badge" id="nav-history-count">0</span>
+      </button>
+      <button class="nav-item" data-view="profiles">
+        <span class="nav-item-left"><span class="icon icon-users"></span><span data-i18n="navProfiles">Tracked Profiles</span></span>
+        <span class="nav-badge" id="nav-profiles-count">0</span>
+      </button>
+      <button class="nav-item" data-view="backup">
+        <span class="nav-item-left"><span class="icon icon-hard-drive-download"></span><span data-i18n="navBackup">Backup & Restore</span></span>
+      </button>
+      <button class="nav-item" data-view="guide">
+        <span class="nav-item-left"><span class="icon icon-book-open"></span><span data-i18n="navGuide">Guide & Help</span></span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-item-left"><span class="icon icon-settings"></span><span data-i18n="navSettings">Settings</span></span>
+      </button>
+    </nav>
+
+    <div class="card" style="padding: 12px; display:flex; flex-direction:column; gap:8px;">
+      <div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;" data-i18n="lastBackupLabel">Last Backup</div>
+        <div style="font-size: 12px; font-weight: 700;" id="sidebar-last-backup">—</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates" style="width:100%;">
+        <span class="icon icon-refresh-cw icon-sm"></span> <span data-i18n="updCheckBtn">Check Updates</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- OVERVIEW -->
+    <section class="view-section is-active" id="view-overview">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="ovTitle">Overview</h1>
+          <p class="page-desc" data-i18n="ovDesc">Your Twitter/X media download statistics and live queue status.</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-warn" id="ov-toggle-pause"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
+          <button class="btn btn-success" id="ov-quick-backup"><span class="icon icon-hard-drive-download"></span> <span data-i18n="ovQuickBackup">Quick JSON Backup</span></button>
+        </div>
+      </div>
+
+      <div id="ov-update-banner" class="card" style="display:none; margin-bottom:16px; border-color:rgba(56,189,248,0.4); background:rgba(56,189,248,0.09); padding:12px 16px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div class="inline-icon-label" style="color:#7dd3fc; font-size:13px; font-weight:600;">
+            <span class="icon icon-sparkles"></span>
+            <span id="ov-update-text"></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <a class="btn btn-primary btn-sm" id="ov-update-link" href="#" target="_blank"><span class="icon icon-download icon-sm"></span> <span data-i18n="updDownloadBtn">Download Update</span></a>
+            <button type="button" class="btn-icon-box" id="ov-update-dismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ov-whats-new" class="card" style="display:none; margin-bottom:16px; border-color:rgba(16,185,129,0.4); background:rgba(16,185,129,0.09); padding:12px 16px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div class="inline-icon-label" style="color:#6ee7b7; font-size:13px; font-weight:600;">
+            <span class="icon icon-sparkles"></span>
+            <span id="ov-whats-new-text"></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="btn btn-success btn-sm" id="ov-whats-new-btn"><span class="icon icon-book-open icon-sm"></span> <span data-i18n="whatsNewBtn">See What's New</span></button>
+            <button type="button" class="btn-icon-box" id="ov-whats-new-dismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ov-backup-reminder" class="card" style="display:none; margin-bottom:16px; border-color:rgba(245,158,11,0.38); background:rgba(245,158,11,0.09); padding:12px 16px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div class="inline-icon-label" style="color:#fcd34d; font-size:13px; font-weight:600;">
+            <span class="icon icon-info"></span>
+            <span id="ov-reminder-text"></span>
+          </div>
+          <button class="btn btn-warn btn-sm" id="ov-reminder-btn"><span class="icon icon-save icon-sm"></span> <span data-i18n="backupNow">Backup Now</span></button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="ovCardTotal">Total Downloaded Media</div>
+          <div class="stat-card-val" style="color:#34d399" id="ov-total">0</div>
+          <div class="stat-card-sub" data-i18n="ovCardTotalSub">Stored in deduplication database</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="ovCardQueue">Active Queue</div>
+          <div class="stat-card-val" style="color:#38bdf8" id="ov-queued">0</div>
+          <div class="stat-card-sub" id="ov-queue-status" data-i18n="statusReady">Ready</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="ovCardProfiles">Tracked Profiles</div>
+          <div class="stat-card-val" id="ov-profiles">0</div>
+          <div class="stat-card-sub" data-i18n="ovCardProfilesSub">Bulk scans & history</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="ovCardSkipped">Duplicates Skipped (Session)</div>
+          <div class="stat-card-val" style="color:#fbbf24" id="ov-skipped">0</div>
+          <div class="stat-card-sub" data-i18n="ovCardSkippedSub">Duplicate downloads prevented</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin-bottom: 14px; font-size: 14px;" data-i18n="ovDistTitle">Media Type Distribution</h3>
+          <div id="ov-distribution" style="display:flex; flex-direction:column; gap:12px;"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom: 10px; font-size: 14px;" data-i18n="ovPcResetTitle">Resume After PC Reset / Reinstall</h3>
+          <p style="color: var(--text-secondary); font-size: 12.5px; line-height: 1.6; margin-bottom: 14px;" data-i18n="ovPcResetDesc">
+            XVault stores all downloaded media IDs, profile checkpoints, and unfinished queues locally. Click Quick JSON Backup before formatting your PC; after reinstalling, restore that JSON file to prevent re-downloading and resume right where you left off.
+          </p>
+          <button class="btn btn-primary btn-sm" id="ov-goto-backup" data-i18n="ovGotoBackup">Go to Backup & Restore →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUEUE -->
+    <section class="view-section" id="view-queue">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="qTitle">Download Queue</h1>
+          <p class="page-desc" data-i18n="qDesc">Manage active, pending, paused, and failed downloads.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-warn" id="q-toggle-pause"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
+          <button class="btn btn-secondary" id="q-retry-failed"><span class="icon icon-refresh-cw"></span> <span data-i18n="qRetryAll">Retry Failed</span></button>
+          <button class="btn btn-secondary" id="q-clear-done" data-i18n="qClearDone">Clear Completed</button>
+          <button class="btn btn-danger" id="q-clear-all"><span class="icon icon-trash-2"></span> <span data-i18n="qClearAll">Clear All Queue</span></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="colPreview">Preview</th>
+              <th data-i18n="colProfile">Profile</th>
+              <th data-i18n="colType">Type</th>
+              <th data-i18n="colFilePath">File Path</th>
+              <th data-i18n="colStatus">Status</th>
+              <th data-i18n="colAction">Action</th>
+            </tr>
+          </thead>
+          <tbody id="queue-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="view-section" id="view-history">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="histTitle">Download History (Deduplication DB)</h1>
+          <p class="page-desc" data-i18n="histDesc">Items in this list are automatically skipped during bulk downloads.</p>
+        </div>
+        <button class="btn btn-danger btn-sm" id="hist-clear-all"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="histClearAll">Clear All History</span></button>
+      </div>
+
+      <div class="toolbar">
+        <input type="text" class="input" id="hist-search" data-i18n-placeholder="histSearchPlaceholder" placeholder="Search username or Tweet ID..." />
+        <select class="select" id="hist-type-filter">
+          <option value="all" data-i18n="allTypes">All Types</option>
+          <option value="photo" data-i18n="mediaPhotos">Photos</option>
+          <option value="video" data-i18n="mediaVideos">Videos</option>
+          <option value="animated_gif" data-i18n="mediaGifs">GIFs</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="colPreview">Preview</th>
+              <th data-i18n="colProfile">Profile</th>
+              <th data-i18n="colType">Type</th>
+              <th data-i18n="colTweetId">Tweet ID</th>
+              <th data-i18n="colDownloadedAt">Downloaded At</th>
+              <th data-i18n="colAction">Action</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PROFILES -->
+    <section class="view-section" id="view-profiles">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="profTitle">Tracked Profiles</h1>
+          <p class="page-desc" data-i18n="profDesc">Twitter/X profiles you have downloaded from or scanned.</p>
+        </div>
+      </div>
+      <div class="profiles-grid" id="profiles-grid"></div>
+    </section>
+
+    <!-- BACKUP & RESTORE -->
+    <section class="view-section" id="view-backup">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="backupTitle">Backup & Restore (JSON)</h1>
+          <p class="page-desc" data-i18n="backupDesc">Export or restore your download history, tracked profiles, and paused queue.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 8px;">
+            <span class="icon icon-hard-drive-download" style="color:#34d399;"></span> <span data-i18n="backupExportTitle">Export (Download JSON Backup)</span>
+          </h3>
+          <p style="color: var(--text-secondary); font-size: 12.5px; margin-bottom: 14px;" data-i18n="backupExportDesc">
+            Saves your entire download tracking database into a single portable JSON file. Use before resetting your PC or moving to another Chrome profile.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+            <label class="toggle-row">
+              <span data-i18n="backupIncludeQueue">Include unfinished / paused queue</span>
+              <input type="checkbox" id="exp-include-queue" checked />
+            </label>
+            <label class="toggle-row">
+              <span data-i18n="backupIncludeSettings">Include extension settings</span>
+              <input type="checkbox" id="exp-include-settings" checked />
+            </label>
+          </div>
+          <button class="btn btn-success" style="width:100%;" id="btn-export-json">
+            <span class="icon icon-save"></span> <span data-i18n="backupExportBtn">Download JSON Backup File</span>
+          </button>
+        </div>
+
+        <div class="card">
+          <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 8px;">
+            <span class="icon icon-hard-drive-upload" style="color:#38bdf8;"></span> <span data-i18n="backupImportTitle">Import (Restore from Backup)</span>
+          </h3>
+          <p style="color: var(--text-secondary); font-size: 12.5px; margin-bottom: 14px;" data-i18n-html="backupImportDesc">
+            Select a previously exported <code>xvault-backup-*.json</code> file or drag and drop it here.
+          </p>
+
+          <div class="dropzone" id="import-dropzone">
+            <span class="icon icon-folder-open icon-xl" style="color:#38bdf8;"></span>
+            <div style="font-weight: 700;" data-i18n="backupDropTitle">Drag & Drop JSON Backup File or Click to Browse</div>
+            <div style="font-size: 11px; color: var(--text-muted);" data-i18n="backupDropSub">Only XVault JSON backup files are supported</div>
+            <input type="file" id="import-file-input" accept=".json,application/json" style="display:none;" />
+          </div>
+
+          <div class="preview-box" id="import-preview">
+            <div style="font-weight: 700; font-size: 13px;" id="import-file-name" data-i18n="backupPreviewTitle">Backup Preview</div>
+            <div style="font-size: 11px; color: var(--text-secondary);" id="import-date-text"></div>
+
+            <div class="preview-grid">
+              <div class="preview-stat">
+                <div style="font-size: 18px; font-weight: 800; color: #34d399;" id="imp-stat-dl">0</div>
+                <div style="font-size: 11px; color: var(--text-secondary);" data-i18n="backupStatDl">Download Records</div>
+              </div>
+              <div class="preview-stat">
+                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;" id="imp-stat-q">0</div>
+                <div style="font-size: 11px; color: var(--text-secondary);" data-i18n="backupStatQ">Pending Queue</div>
+              </div>
+              <div class="preview-stat">
+                <div style="font-size: 18px; font-weight: 800;" id="imp-stat-prof">0</div>
+                <div style="font-size: 11px; color: var(--text-secondary);" data-i18n="backupStatProf">Profiles</div>
+              </div>
+            </div>
+
+            <div class="radio-row">
+              <label class="radio-card">
+                <input type="radio" name="restore-mode" value="merge" checked />
+                <div>
+                  <div style="font-weight: 700; font-size: 12.5px;" data-i18n="backupModeMerge">Merge (Recommended)</div>
+                  <div style="font-size: 11px; color: var(--text-secondary);" data-i18n="backupModeMergeDesc">Keeps existing records and adds missing ones from the backup.</div>
+                </div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="restore-mode" value="replace" />
+                <div>
+                  <div style="font-weight: 700; font-size: 12.5px;" data-i18n="backupModeReplace">Overwrite</div>
+                  <div style="font-size: 11px; color: var(--text-secondary);" data-i18n="backupModeReplaceDesc">Clears the current database and loads the backup verbatim.</div>
+                </div>
+              </label>
+            </div>
+
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-primary" style="flex:1;" id="btn-confirm-restore">
+                <span class="icon icon-check"></span> <span data-i18n="backupStartRestore">Start Restore</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-cancel-restore" data-i18n="btnCancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUIDE / REHBER -->
+    <section class="view-section" id="view-guide">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="guideTitle">Guide & Help</h1>
+          <p class="page-desc" data-i18n="guideDesc">Tips, filename template variables, and release notes.</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="guide-goto-settings">
+          <span class="icon icon-settings icon-sm"></span> <span data-i18n="guideGotoSettings">Go to Settings</span>
+        </button>
+      </div>
+
+      <!-- English Guide Cards -->
+      <div class="guide-grid" data-lang-only="en">
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-download"></span></span>
+            <span>Single-Post Media Download</span>
+          </div>
+          <p>
+            A download icon appears in the action bar of every X/Twitter post containing photos, videos, or GIFs.
+            Photos automatically download at <strong>original resolution</strong>, and videos download as the <strong>highest-bitrate MP4</strong>.
+            Previously downloaded posts are marked with a <strong>green checkmark</strong>.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-zap"></span></span>
+            <span>Bulk Profile Download</span>
+          </div>
+          <p>
+            Open any profile and click the <strong>Bulk Download</strong> button. For fastest results, switch to the profile's
+            <strong>Media</strong> tab. <em>Only New</em> mode stops automatically once it reaches previously downloaded items;
+            <em>Full Profile</em> mode scans to the end while skipping duplicates.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-pause"></span></span>
+            <span>Pause, Resume & Rate-Limit Protection</span>
+          </div>
+          <p>
+            Freeze scanning and downloads anytime with <strong>Pause</strong> and resume right where you left off later.
+            To stay safe from X rate limits, keeping concurrency at <strong>2 or 3</strong> and delay around <strong>450 ms</strong> in Settings is recommended.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-shield-check"></span></span>
+            <span>PC Reset & Deduplication (JSON Backup)</span>
+          </div>
+          <p>
+            All download history is stored in IndexedDB. Before formatting your PC or switching browsers, export a JSON backup under
+            <strong>Backup & Restore</strong>. Restoring it in <strong>Merge</strong> mode prevents re-downloading old files and resumes any pending queue.
+          </p>
+        </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-info"></span></span>
+            <span>Background Scanning, Fast API Mode & Page Navigation</span>
+          </div>
+          <p>
+            <strong>Fast API & Hybrid Mode (Default):</strong> XVault paginates directly through X's GraphQL stream without scrolling the page. Switching tabs or minimizing the browser will not interrupt scanning or downloads.
+          </p>
+          <p>
+            <strong>Scrolling on the same page:</strong> Scrolling up or down on the same page while a scan is active is completely safe; API scan pagination is isolated from manual scrolling and prevents duplicates.
+          </p>
+          <p>
+            <strong>Navigation guard:</strong> Avoid clicking to another profile or page in the same tab while a scan is actively running. If you accidentally click a link, XVault intercepts it and shows a <em>"Stay on Page / Stop Scan & Leave"</em> confirmation dialog. (Opening links in a new tab with <code>Ctrl + Click</code> is always safe; once scanning finishes, queued downloads continue in the background even if you close the tab.)
+          </p>
+        </div>
+      </div>
+
+      <!-- Turkish Guide Cards -->
+      <div class="guide-grid" data-lang-only="tr">
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-download"></span></span>
+            <span>Tekil Medya İndirme</span>
+          </div>
+          <p>
+            X/Twitter akışında fotoğraf, video veya GIF içeren her gönderinin alt çubuğunda indirme ikonu görünür.
+            Fotoğraflar otomatik <strong>orijinal çözünürlükte</strong>, videolar ise <strong>en yüksek kaliteli MP4</strong> olarak iner.
+            Daha önce indirdiğiniz gönderiler <strong>yeşil tik</strong> ile işaretlenir.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-zap"></span></span>
+            <span>Profilde Toplu İndirme</span>
+          </div>
+          <p>
+            Bir kullanıcının profiline girip <strong>Toplu İndir</strong> butonuna tıklayın. En hızlı sonuç için profilin
+            <strong>Medya</strong> sekmesini kullanın. <em>Sadece Yeniler</em> modu daha önce indirilmiş içeriklere ulaşınca otomatik durur;
+            <em>Tüm Profil</em> modu ise tekrarları atlayarak sonuna kadar tarar.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-pause"></span></span>
+            <span>Duraklat, Devam Et & Hız Koruması</span>
+          </div>
+          <p>
+            İndirmeyi ve otomatik taramayı istediğiniz an <strong>Duraklat</strong> ile dondurup daha sonra kaldığınız yerden devam ettirebilirsiniz.
+            X hız sınırına takılmamak için Ayarlar'dan eşzamanlı indirme sayısını <strong>2 veya 3</strong>, bekleme süresini <strong>450 ms</strong> civarında tutmanız önerilir.
+          </p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-shield-check"></span></span>
+            <span>PC Sıfırlama & Tekrar Önleme (JSON)</span>
+          </div>
+          <p>
+            Tüm indirme geçmişi IndexedDB'de tutulur. Format veya bilgisayar değişikliği öncesi <strong>Yedekleme & Geri Yükleme</strong> sekmesinden
+            JSON yedeğinizi indirin. Yeni kurulumda bu dosyayı <strong>Birleştir</strong> moduyla yüklediğinizde eski içerikler tekrar indirilmez ve bekleyen kuyruk kaldığı yerden devam eder.
+          </p>
+        </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-info"></span></span>
+            <span>Arka Planda Çalışma, Hızlı API Modu & Sayfa İçi Gezinme</span>
+          </div>
+          <p>
+            <strong>Hızlı API & Hibrit Mod (Varsayılan):</strong> Eklenti sayfayı hiç kaydırmadan X'in canlı GraphQL akışıyla arka planda tarama yapar. Başka bir sekmeye geçseniz veya tarayıcıyı simge durumuna alsanız bile hem tarama hem indirmeler kesintisiz devam eder.
+          </p>
+          <p>
+            <strong>Aynı sayfada yukarı-aşağı kaydırma:</strong> Tarama ve indirme çalışırken aynı sayfa içinde yukarı-aşağı kaydırmanız tamamen güvenlidir; API tarama akışı manuel kaydırmalardan izoledir ve çift indirme oluşmaz.
+          </p>
+          <p>
+            <strong>Başka profile / sayfaya geçme koruması:</strong> Tek dikkat etmeniz gereken şey, tarama aktifken o sekmede başka bir profile veya sayfaya tıklayıp çıkmamanızdır. Yanlışlıkla bir bağlantıya tıklarsanız XVault bunu engeller ve <em>"Sayfada Kal / Taramayı Durdur ve Git"</em> onay penceresi gösterir. (Yeni sekmede açmak için <code>Ctrl + Tık</code> güvenlidir; tarama bittikten sonra kuyruktaki indirmeler arka planda devam ettiği için sekmeyi kapatabilirsiniz.)
+          </p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 18px;">
+        <div style="margin-bottom: 12px;">
+          <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 4px;">
+            <span class="icon icon-sparkles" style="color:#38bdf8;"></span> <span data-i18n="guideTokensTitle">All Available Template Variables</span>
+          </h3>
+          <p style="font-size: 12.5px; color: var(--text-secondary);" data-i18n-html="guideTokensDesc">
+            Customize with live preview under <strong>Dashboard → Settings → Filename Template</strong>:
+          </p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="colVariable">Variable</th>
+                <th data-i18n="colDescription">Description</th>
+                <th data-i18n="colExample">Example Value</th>
+              </tr>
+            </thead>
+            <tbody data-lang-only="en">
+              <tr><td><span class="token-pill">{folder}</span></td><td>Root download folder (default: XVault)</td><td><code>XVault</code></td></tr>
+              <tr><td><span class="token-pill">{owner}</span></td><td>Your logged-in X username (for own profile templates)</td><td><code>my_account</code></td></tr>
+              <tr><td><span class="token-pill">{collection}</span></td><td>Collection subfolder (<code>Bookmarks</code>, <code>Likes</code>, <code>Posts</code>)</td><td><code>Bookmarks</code></td></tr>
+              <tr><td><span class="token-pill">{username}</span></td><td>Posting author's handle (lowercase, without @)</td><td><code>nasa</code></td></tr>
+              <tr><td><span class="token-pill">{displayName}</span></td><td>Author's display name</td><td><code>NASA</code></td></tr>
+              <tr><td><span class="token-pill">{date}</span></td><td>Post date (YYYY-MM-DD)</td><td><code>2026-11-27</code></td></tr>
+              <tr><td><span class="token-pill">{tweetId}</span></td><td>Unique Tweet ID</td><td><code>1850123456789</code></td></tr>
+              <tr><td><span class="token-pill">{mediaId}</span></td><td>Unique Media ID</td><td><code>99887766</code></td></tr>
+              <tr><td><span class="token-pill">{index}</span></td><td>2-digit media index inside the same post</td><td><code>01, 02, 03, 04</code></td></tr>
+              <tr><td><span class="token-pill">{type}</span></td><td>Media type (<code>photo</code>, <code>video</code>, <code>animated_gif</code>)</td><td><code>video</code></td></tr>
+              <tr><td><span class="token-pill">{text}</span></td><td>First few sanitized words of the post text</td><td><code>Best_shot_of_the_day</code></td></tr>
+              <tr><td><span class="token-pill">{ext}</span></td><td>Automatic file extension (<code>jpg</code>, <code>png</code>, <code>mp4</code>)</td><td><code>mp4</code></td></tr>
+            </tbody>
+            <tbody data-lang-only="tr">
+              <tr><td><span class="token-pill">{folder}</span></td><td>Ana indirme klasörü (varsayılan: XVault)</td><td><code>XVault</code></td></tr>
+              <tr><td><span class="token-pill">{owner}</span></td><td>Oturum açmış kendi kullanıcı adınız (kendi profil şablonu için)</td><td><code>benim_hesabim</code></td></tr>
+              <tr><td><span class="token-pill">{collection}</span></td><td>Koleksiyon alt klasörü (<code>Yer_Isaretleri</code>, <code>Begeniler</code>, <code>Gonderiler</code>)</td><td><code>Begeniler</code></td></tr>
+              <tr><td><span class="token-pill">{username}</span></td><td>İçeriği paylaşan profil kullanıcı adı (@ olmadan, küçük harf)</td><td><code>nasa</code></td></tr>
+              <tr><td><span class="token-pill">{displayName}</span></td><td>Profilin görünen adı</td><td><code>NASA</code></td></tr>
+              <tr><td><span class="token-pill">{date}</span></td><td>Tweet'in atıldığı tarih (YYYY-AA-GG)</td><td><code>2026-11-27</code></td></tr>
+              <tr><td><span class="token-pill">{tweetId}</span></td><td>Tweet'in benzersiz kimliği</td><td><code>1850123456789</code></td></tr>
+              <tr><td><span class="token-pill">{mediaId}</span></td><td>Medyanın benzersiz kimliği</td><td><code>99887766</code></td></tr>
+              <tr><td><span class="token-pill">{index}</span></td><td>Aynı tweet içindeki sıra numarası (2 haneli)</td><td><code>01, 02, 03, 04</code></td></tr>
+              <tr><td><span class="token-pill">{type}</span></td><td>Medya türü (<code>photo</code>, <code>video</code>, <code>animated_gif</code>)</td><td><code>video</code></td></tr>
+              <tr><td><span class="token-pill">{text}</span></td><td>Tweet metninin ilk birkaç kelimesi (temizlenmiş)</td><td><code>Gunun_en_guzel_karesi</code></td></tr>
+              <tr><td><span class="token-pill">{ext}</span></td><td>Otomatik dosya uzantısı (<code>jpg</code>, <code>png</code>, <code>mp4</code>)</td><td><code>mp4</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 18px;">
+        <h3 style="font-size: 15px; margin-bottom: 12px;" data-i18n="guideExamplesTitle">Alternative Template Presets</h3>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="tpl-example">
+            <div>
+              <div style="font-weight: 700; font-size: 12.5px;" data-i18n="tplEx1">Default — Profile folder + username + date & tweet ID</div>
+              <div class="tpl-code">{folder}/{username}/{username}_{date}_{tweetId}_{index}.{ext}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" data-apply-tpl="{folder}/{username}/{username}_{date}_{tweetId}_{index}.{ext}">
+              <span class="icon icon-check icon-sm"></span> <span data-i18n="btnApply">Apply</span>
+            </button>
+          </div>
+
+          <div class="tpl-example">
+            <div>
+              <div style="font-weight: 700; font-size: 12.5px;" data-i18n="tplEx2">Separate photos and videos into subfolders per profile</div>
+              <div class="tpl-code">{folder}/{username}/{type}/{username}_{date}_{tweetId}_{index}.{ext}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" data-apply-tpl="{folder}/{username}/{type}/{username}_{date}_{tweetId}_{index}.{ext}">
+              <span class="icon icon-check icon-sm"></span> <span data-i18n="btnApply">Apply</span>
+            </button>
+          </div>
+
+          <div class="tpl-example">
+            <div>
+              <div style="font-weight: 700; font-size: 12.5px;" data-i18n="tplEx3">Username + tweet ID only</div>
+              <div class="tpl-code">{folder}/{username}/{username}_{tweetId}_{index}.{ext}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" data-apply-tpl="{folder}/{username}/{username}_{tweetId}_{index}.{ext}">
+              <span class="icon icon-check icon-sm"></span> <span data-i18n="btnApply">Apply</span>
+            </button>
+          </div>
+
+          <div class="tpl-example">
+            <div>
+              <div style="font-weight: 700; font-size: 12.5px;" data-i18n="tplEx4">Username + Date + Tweet text snippet</div>
+              <div class="tpl-code">{folder}/{username}/{username}_{date}_{text}_{index}.{ext}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" data-apply-tpl="{folder}/{username}/{username}_{date}_{text}_{index}.{ext}">
+              <span class="icon icon-check icon-sm"></span> <span data-i18n="btnApply">Apply</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 10px;">
+          <span class="icon icon-info" style="color:#38bdf8;"></span> <span data-i18n="guideChangelogTitle">Release Notes (Changelog)</span>
+        </h3>
+
+        <!-- English Changelog Summary -->
+        <div data-lang-only="en">
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.8.1</span>
+              <span>Startup-Friendly Delayed Update Check (7-Minute Deferral)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Deferred automatic GitHub update checks by 7 minutes after browser startup so Chrome launches stay fast and uncluttered.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.0</span>
+              <span>GitHub Releases Update Checker & Post-Update "What's New" Banner</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added automatic 12-hour & on-demand GitHub Releases update checker (<code>shared/updater.js</code>) with one-click download links in Popup and Dashboard.</li>
+              <li>Added automatic post-update <em>"What's New"</em> banner via <code>chrome.runtime.onInstalled</code> that links directly to the Release Notes.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.7.4</span>
+              <span>Large-Profile Performance & Memory Optimization (20,000+ Media Ready)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Replaced full-table IndexedDB reads in <code>getDatabaseStats()</code>, <code>syncProfileCount()</code>, <code>processQueue()</code>, and <code>getSnapshot()</code> with O(1)/O(log N) IndexedDB index <code>count()</code> and cursor queries — eliminating CPU/RAM spikes on huge histories.</li>
+              <li>Batched bulk scan enqueueing per GraphQL page (1 IPC call instead of 30+), added 250–300 ms UI broadcast throttling, and capped <code>tweetMediaCache</code> at 1,500 most recent tweets (FIFO eviction).</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.7.3</span>
+              <span>Single-File Live Database Backup (<code>XVault/_Backups/xvault-database.json</code>)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Unified both automatic and manual JSON backups into a single always-current file (<code>Downloads/XVault/_Backups/xvault-database.json</code>) using Chrome's <code>overwrite</code> conflict mode so duplicate backup files never accumulate.</li>
+              <li>Automatic database sync now runs both whenever a bulk/multi-item download batch completes and at the configured interval during large batches.</li>
+              <li>Backup payload now includes extension version and all recent settings (language, scan engine, own-profile organization, and collection metadata).</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.7.2</span>
+              <span>Auto-Backup Filename Fix & Universal <code>XVault/_Backups/</code> Folder</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Fixed a Chrome MV3 <code>data:</code> URL issue that caused automatic backups to save as extensionless <code>download (1)</code> / <code>indir (1)</code> files and repeat on consecutive downloads.</li>
+              <li>Switched JSON backups to compact Base64 encoding with authoritative <code>onDeterminingFilename</code> matching and a 60-second cooldown lock.</li>
+              <li>Both automatic and manual JSON backups are now always saved to the universal English system folder <code>Downloads/XVault/_Backups/</code>.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.7.1</span>
+              <span>100% Complete English & Turkish Localization Across Every Screen</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Completed full localization for every Dashboard tab (Overview, Queue, History, Profiles, Backup & Restore, Settings, Guide & Changelog), custom dropdowns, modals, and all toast notifications across Popup, Side Panel, Dashboard, and X page HUD.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.7.0</span>
+              <span>Multi-Language Architecture (English Default + Turkish + Auto Locale Folders)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added extensible i18n architecture (<code>shared/i18n.js</code> + Chrome <code>_locales</code>) with <strong>English</strong> as default and automatic browser/system language detection.</li>
+              <li>Bookmarks, Likes, and Own Posts subfolders automatically adapt to the active X page or extension language (<code>Bookmarks / Likes / Posts</code> in English, <code>Yer_Isaretleri / Begeniler / Gonderiler</code> in Turkish).</li>
+              <li>Added <strong>Interface & Folder Language</strong> selector (<em>Auto · English · Türkçe</em>) in Settings.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.6.0 – v1.6.7</span>
+              <span>Fast GraphQL API Engine, Navigation Guard & Polished UI</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added <strong>Fast API & Hybrid Scan Engine</strong> to paginate profiles, Bookmarks, and Likes in the background without scrolling, with full isolation from manual scrolling.</li>
+              <li>Added active-scan navigation guard modal, centralized busy-state button locking, high-contrast white toolbar badge text, Side Panel <em>Queued / Completed / Failed</em> tabs with <em>Show in Folder</em>, and uniform boxed action buttons.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.4.0 – v1.5.3</span>
+              <span>Bookmarks & Likes, Own Profile Organization & Auto-Backup</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added full support for X's <code>/i/history</code> (Bookmarks) & <code>/i/history/likes</code> (Likes), automatic own-profile subfolder grouping, <code>{owner}</code>/<code>{collection}</code>/<code>{text}</code> tokens, automatic periodic JSON backups, and desktop completion notifications.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.0.0 – v1.3.2</span>
+              <span>Core Download Engine, Deduplication DB & JSON Backup/Restore</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Initial release with original-quality photo & highest-bitrate MP4 video downloads, persistent Pause/Resume queue, IndexedDB deduplication, Side Panel, Dashboard, Lucide SVG icons, and portable JSON Backup & Restore.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Turkish Changelog (Full History) -->
+        <div data-lang-only="tr">
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-running">v1.8.1</span>
+            <span>Tarayıcı Açılış Dostu Gecikmeli Güncelleme Kontrolü (7 Dakika)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Otomatik GitHub sürüm kontrolü tarayıcı açılışını yormamak için açılıştan 7 dakika sonraya ertelendi (ardından 12 saatte bir çalışır).</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.0</span>
+            <span>GitHub Releases Güncelleme Denetleyici & "Yenilikleri Gör" Duyuru Sistemi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>GitHub Releases üzerinden 12 saatte bir otomatik ve tek tıkla manuel sürüm denetimi yapan <code>shared/updater.js</code> eklendi; yeni sürüm çıktığında Popup ve Yönetim Paneli'nde doğrudan indirme bağlantısı gösterilir.</li>
+            <li><code>chrome.runtime.onInstalled</code> kancası ile yeni sürüme geçildiğinde tek seferlik <em>"Yenilikleri Gör"</em> duyuru bandı eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.7.4</span>
+            <span>Büyük Profiller İçin Bellek, CPU & IndexedDB Performans Optimizasyonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li><code>getDatabaseStats()</code>, <code>syncProfileCount()</code>, <code>processQueue()</code> ve <code>getSnapshot()</code> içindeki tüm tam tablo okumaları O(1)/O(log N) IndexedDB indeks <code>count()</code> ve imleç (<code>cursor</code>) sorgularıyla değiştirildi; 20.000+ kayıtlı arşivlerde bile sıfır RAM/CPU sıçraması sağlanır.</li>
+            <li>Toplu taramada GraphQL sayfası başına tek toplu (<code>batch</code>) kuyruk ekleme, 250–300 ms UI yayın birleştirme (throttle) ve X sekmesi için 1.500 tweetlik FIFO <code>tweetMediaCache</code> bellek sınırı eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.7.3</span>
+            <span>Tek Dosyalı Canlı Veritabanı Yedeği (<code>XVault/_Backups/xvault-database.json</code>)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Hem otomatik hem manuel alınan tüm yedekler artık Chrome'un <code>overwrite</code> (üzerine yazma) moduyla tek bir her zaman güncel dosyaya (<code>İndirilenler\XVault\_Backups\xvault-database.json</code>) kaydedilir; onlarca eski yedek birikmez.</li>
+            <li>Otomatik veritabanı eşitlemesi artık hem her toplu indirme bittiğinde hem de büyük indirmelerde belirlenen aralıkta otomatik güncellenir.</li>
+            <li>Yedek şeması tüm güncel özellikleri (dil ayarı, tarama motoru, kendi profil klasörleme ayarları, kuyruk koleksiyon bilgileri ve sürüm numarası) eksiksiz kapsar.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.7.2</span>
+            <span>Otomatik Yedek "indir (1)" Hatası Düzeltmesi & Evrensel <code>XVault/_Backups/</code> Klasörü</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Otomatik JSON yedeğinin Chrome'un uzun <code>data:</code> URL kısıtlaması yüzünden uzantısız <code>indir (1), indir (2)...</code> olarak ana İndirilenler klasörüne tekrar tekrar inmesine yol açan hata tamamen giderildi.</li>
+            <li>Yedek indirme motoru kompakt Base64 kodlama, kesin <code>onDeterminingFilename</code> eşleştirmesi ve 60 saniyelik tekrar kilidiyle yenilendi.</li>
+            <li>Hem otomatik hem manuel tüm JSON yedekleri artık dil fark etmeksizin evrensel sistem klasörü <code>İndirilenler\XVault\_Backups\</code> içine kaydedilir.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.7.1</span>
+            <span>Tüm Ekranlarda %100 Eksiksiz İngilizce & Türkçe Yerelleştirme</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli'nin tüm sekmeleri (Genel Bakış, Kuyruk, Geçmiş, Profiller, Yedekleme, Ayarlar, Rehber, Sürüm Notları), özel açılır listeler, onay kutuları ve Popup / Yan Panel / X HUD bildirimleri %100 İngilizce & Türkçe desteğine kavuşturuldu.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.7.0</span>
+            <span>Çoklu Dil Mimarisi (Varsayılan İngilizce + Türkçe + Dile Duyarlı Klasörleme)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Genişletilebilir çoklu dil altyapısı (<code>shared/i18n.js</code> + Chrome <code>_locales</code>) eklendi; varsayılan dil <strong>İngilizce</strong>, tarayıcı/sistem dili destekleniyorsa otomatik o dilde (ör. <strong>Türkçe</strong>) çalışır.</li>
+            <li>Yer İşaretleri, Beğeniler ve Gönderiler alt klasörleri X hesabının veya eklentinin diline göre otomatik adlandırılır (İngilizce: <code>Bookmarks / Likes / Posts</code>, Türkçe: <code>Yer_Isaretleri / Begeniler / Gonderiler</code>).</li>
+            <li>Ayarlar'a <strong>Arayüz & Klasör Dili</strong> seçimi (<em>Otomatik · English · Türkçe</em>) eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.7</span>
+            <span>Durum Çipi Dikey Hizalama & Tüm Eklentide Kutulu İşlem Butonları</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Tüm durum çiplerinin (<code>.pill</code>) metinleri <code>height: 22px; line-height: 1</code> ile dikeyde tam optik merkeze hizalandı.</li>
+            <li>İndirme Kuyruğu, İndirme Geçmişi, Takip Edilen Profiller ve Yan Panel'deki tüm işlem butonları (<code>✕</code>, <code>🗑</code>, <code>Tekrar İndir</code>, <code>Klasörde Göster</code>) eşit boyutlu, kutulu ve silme/iptal için kırmızı hover efektli hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.6</span>
+            <span>Yan Panel Sekme Sadeleştirme, Klasörde Göster & Temizle Butonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yan Panel'deki gereksiz <em>Tümü</em> sekmesi kaldırıldı; canlı sayaçlı <strong>Kuyruktakiler · Tamamlandı · Başarısız</strong> sekmeleri eklendi.</li>
+            <li><strong>Tamamlandı</strong> sekmesindeki her dosyanın yanına Windows Gezgini'nde doğrudan dosyayı açan <strong>Klasörde Göster</strong> ikonu eklendi.</li>
+            <li><em>Temizle</em> butonu diğer üst butonlarla eşit kutu ve dolgu stiline (<code>btn-secondary</code>) kavuşturuldu.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.5</span>
+            <span>Araç Çubuğu Rozeti Beyaz Metin & Yüksek Kontrast</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Chrome araç çubuğundaki indirme sayacı metni beyaz (<code>#ffffff</code>) ve arka planı daha yüksek kontrastlı mavi/amber tonlarına güncellendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.4</span>
+            <span>Kart İçi Üst Hiyerarşi & KAYNAK Başlığı</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Durum kapsülü (<em>İndiriliyor...</em>, <em>Taranıyor...</em>, <em>Duraklatıldı</em>, <em>Tamamlandı</em>) doğrudan kullanıcı adı satırının sağına taşındı.</li>
+            <li><em>Gönderiler · Yer İşaretleri · Beğeniler</em> şeridine <strong>KAYNAK</strong> başlığı eklenerek kart içi hiyerarşi kusursuz hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.3</span>
+            <span>Sadeleştirilmiş Global Kontrol Popup'ı</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Popup ile sayfa içi Toplu İndirme kartının rolleri netleştirildi; Popup'taki tekrar eden <em>"Bu Profilde Toplu İndir"</em> butonu ve fazlalık sayaç kutusu kaldırılarak daha kompakt bir global kontrol merkezine dönüştürüldü.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.2</span>
+            <span>Sayfadan Çıkış Koruması & Merkezi Buton Çakışma Kilidi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Aktif tarama sürerken aynı sekmede başka bir profile/sayfaya tıklandığında işlemi koparmamak için onay penceresi (<em>Sayfada Kal / Taramayı Durdur ve Git</em>) ve sekme kapatma koruması eklendi.</li>
+            <li>Tarama veya indirme aktifken Popup, Yan Panel, sayfa içi kart ve Yönetim Paneli'ndeki çakışabilecek tüm butonlar (<em>Bu Profilde Toplu İndir</em>, mod seçici, medya filtreleri, <em>Üzerine Yaz</em> yedek geri yükleme vb.) otomatik kilitlenir.</li>
+            <li><strong>Rehber & Kılavuz</strong> sekmesi Hızlı API Modu, manuel kaydırma güvenliği ve çıkış koruması bilgileriyle güncellendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.1</span>
+            <span>Manuel Kaydırma İzolasyonu (Hızlı API Modu)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Hızlı API modu çalışırken sayfayı elle yukarı/aşağı kaydırmanızın <em>"Sadece Yeniler"</em> tekrar sırasını etkilememesi için API tarama akışı manuel sayfa isteklerinden tamamen izole edildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.6.0</span>
+            <span>Hızlı API Modu (Sayfa Kaydırmadan Arka Planda Tarama) & Hibrit Motor</span>
+          </div>
+          <ul class="changelog-list">
+            <li>X'in canlı GraphQL imleç (<code>cursor</code>) yapısını kullanan <strong>Hızlı API Modu</strong> eklendi; sayfayı hiç kaydırmadan, başka sekmeye geçseniz veya tarayıcıyı simge durumuna alsanız bile tüm profil, Yer İşaretleri ve Beğenileri arka planda kesintisiz tarar.</li>
+            <li><strong>Hibrit Motor (Varsayılan):</strong> X API hız/erişim sınırı uygularsa kayıpsız şekilde (tekrar indirme olmadan) otomatik kaydırma yedeğine geçer.</li>
+            <li>Ayarlar'a <strong>Toplu Tarama Yöntemi</strong> seçimi (<em>Hibrit</em>, <em>Yalnızca Hızlı API</em>, <em>Klasik Sayfa Kaydırma</em>) eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.5.3</span>
+            <span>Arka Plan Sekmesinde Erken Tarama Bitişi Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Başka bir sekmeye geçildiğinde (<code>document.hidden</code>) tarayıcının <em>smooth scroll</em>'u durdurması yüzünden taramanın 8 saniye içinde yanlışlıkla <em>"Profil sonuna ulaşıldı"</em> diyerek kapanması engellendi.</li>
+            <li>Arka plan sekmesinde anlık kaydırma (<code>scrollBy</code>) kullanılır, sekme gizliyken bitiş sayacı artırılmaz ve X sekmesine geri dönüldüğünde tarama kaldığı yerden anında devam eder.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.5.2</span>
+            <span>Kullanıcı Adlı Dosya İsimlendirme & Kendi Profil Şablon Desteği</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Varsayılan dosya adı tüm profillerde <code>kullaniciadi_YYYY-AA-GG_tweetId_01.jpg</code> biçimine güncellendi.</li>
+            <li>Kendi profiliniz (Yer İşaretleri, Beğeniler, Gönderiler) için <code>{owner}</code> ve <code>{collection}</code> değişkenlerini destekleyen bağımsız <strong>Kendi Profil & Koleksiyon Şablonu</strong> eklendi.</li>
+            <li>Ayarlar'da tek tıkla <strong>Yazar Klasörlü</strong> veya <strong>Yazar Klasörsüz (Düz Koleksiyon)</strong> seçimi eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.5.1</span>
+            <span>Tekil İndirme Butonu Tıklama Kaçırma & Performans Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Tweet indirme butonunun <code>MutationObserver</code> döngüsüyle her karede <code>innerHTML</code> yenilemesi engellendi; ilk tıklama artık %100 anında algılanıyor ve CPU kullanımı ciddi oranda düşürüldü.</li>
+            <li>X'in sanal liste (DOM recycling) kaydırmalarında butonun doğru tweet ID'sini koruması ve <code>pointerdown/mousedown</code> olaylarının tweet tıklamasına sızmaması sağlandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.5.0</span>
+            <span>X "Geçmiş" (Yer İşaretleri & Beğeni) + Kendi Profil Organizasyonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li>X'in güncel <strong>Geçmiş</strong> menüsündeki <code>x.com/i/history</code> (Yer İşaretleri) ve <code>x.com/i/history/likes</code> (Beğeni) sayfaları için tam toplu indirme ve başlık butonu desteği eklendi.</li>
+            <li>Hem tekil hem toplu indirmelerde oturum açmış kullanıcının kendi içerikleri artık otomatik olarak kendi klasörü altına ayrılıyor: <code>XVault\&lt;hesabınız&gt;\Yer_Isaretleri\&lt;yazar&gt;\</code>, <code>XVault\&lt;hesabınız&gt;\Begeniler\&lt;yazar&gt;\</code> ve <code>XVault\&lt;hesabınız&gt;\Gonderiler\&lt;hesabınız&gt;\</code>.</li>
+            <li>Kendi profilinizde ve Geçmiş sayfalarında kart içine <strong>Gönderiler · Yer İşaretleri · Beğeniler</strong> hızlı geçiş çubuğu eklendi.</li>
+            <li>Ayarlar ekranına canlı 3 satırlı klasör önizlemeli <strong>Kendi Profil Organizasyonu</strong> bölümü eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.4.1</span>
+            <span>Yer İşaretleri & Beğeniler Klasörleme ve Buton Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li><code>x.com/i/bookmarks</code> (Yer İşaretleri) başlık çubuğundaki <strong>Toplu İndir</strong> butonunun yerleşimi düzeltildi.</li>
+            <li>Yer İşaretleri ve Beğeniler indirmeleri artık oturum açmış kullanıcının kendi klasörü altına ayrılıyor: <code>XVault\&lt;kendi_kullanıcı_adınız&gt;\Yer_Isaretleri\&lt;yazar&gt;\</code> ve <code>XVault\&lt;kendi_kullanıcı_adınız&gt;\Begeniler\&lt;yazar&gt;\</code>.</li>
+            <li>Tarama bitiminde tüm dosyalar zaten inmişse masaüstü tamamlanma bildiriminin anında tetiklenmesi sağlandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.4.0</span>
+            <span>Yer İşaretleri & Beğeniler, Otomatik Yedekleme, Bildirimler & Kart İçi İlerleme</span>
+          </div>
+          <ul class="changelog-list">
+            <li><strong>Yer İşaretleri (<code>x.com/i/bookmarks</code>) & Beğeniler (<code>/likes</code>)</strong> sayfalarında toplu indirme desteği eklendi (her medya yine kendi yazar klasörüne kaydedilir).</li>
+            <li><strong>Otomatik JSON Yedekleme & Hatırlatıcı:</strong> Her 500 yeni indirmede <code>XVault/_Yedekler/</code> klasörüne otomatik yedek alma ve 7 günde bir yedek hatırlatıcısı eklendi.</li>
+            <li><strong>Masaüstü Bildirimleri:</strong> Arka plandaki toplu indirmeler tamamlandığında isteğe bağlı Windows/Chrome bildirimi eklendi.</li>
+            <li><strong>Geçmişten Tekrar İndir:</strong> İndirme Geçmişi tablosundaki her satıra tek tıkla yeniden indirme butonu eklendi.</li>
+            <li><strong><code>{text}</code> Şablon Değişkeni:</strong> Dosya adına tweet metninin ilk birkaç kelimesini ekleme desteği eklendi.</li>
+            <li><strong>Kart İçi Mini İlerleme Çubuğu:</strong> Toplu indirme kartında anlık <em>indirilen / toplam</em> ilerleme çubuğu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.3.2</span>
+            <span>Kararlılık, Kuyruk & Yedek Birleştirme Düzeltmeleri</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Kuyruk boşaldığında veya yeni indirme başlatıldığında takılı kalabilen <code>Duraklatıldı</code> bayrağı otomatik sıfırlanacak şekilde düzeltildi.</li>
+            <li>JSON yedek <strong>Birleştir (Merge)</strong> modunda kuyruk öğeleri artık hem yerel geçmiş hem yedek geçmişiyle birlikte kontrol ediliyor.</li>
+            <li>Service Worker uykudan uyandığında aktif indirmelerin IndexedDB üzerinden kurtarılması ve iptal/temizleme sırasında bellek haritalarının temizlenmesi eklendi.</li>
+            <li>Kullanılmayan <code>OPEN_SIDEPANEL</code> kodu temizlendi ve tarama kontrol hataları sessiz kullanıcı uyarısına çevrildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.3.1</span>
+            <span>Stepper & Dropdown Odak Görünümü İnce Ayarı</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Sayı artırma/azaltma chevron ikonları büyütüldü (<code>15×15px</code>) ve arka plan hover dolgusu kaldırılarak yalnızca temiz renk değişimi bırakıldı.</li>
+            <li>Dropdown ve input odaklanmasındaki dış glow/çift kenarlık kaldırıldı; yalnızca kendi kenarlığının mavi renk değişimi korunuyor.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.3.0</span>
+            <span>Özel Modern Form Kontrolleri (Chevron Stepper & Custom Dropdown)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Tüm sayı kutularındaki klasik tarayıcı okları kaldırılıp Lucide <code>chevron-up/down</code> butonlarıyla simetrik şekilde hizalandı.</li>
+            <li>Ayarlar ve İndirme Geçmişi'ndeki tüm açılır listeler (dropdown) koyu temaya uyumlu özel menü ve dönen chevron ikonuyla yenilendi.</li>
+            <li>Tüm input, dropdown ve anahtar satırlarının yükseklik (<code>38px</code>) ve padding ölçüleri eklenti genelinde eşitlendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.18</span>
+            <span>Yönetim Paneli Sol Menü Sabit Genişlik Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Sol menü genişliği <code>256px</code> sabitlendi (<code>flex-shrink: 0</code>); geniş tablolu sekmelere geçildiğinde menünün daralması giderildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.17</span>
+            <span>Yan Panel "Toplu İndir" Sekme Bulma Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yan Panel'deki <strong>Toplu İndir</strong> butonu artık yalnızca aktif sekme yerine açık olan Twitter/X sekmesini otomatik bulup odaklıyor ve gereksiz servis çalışanı hatası üretmiyor.</li>
+            <li>Yan Panel'e kullanıcı dostu uyarı bildirimleri (toast) eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.16</span>
+            <span>Medya Türleri Buton Hover Efekti</span>
+          </div>
+          <ul class="changelog-list">
+            <li><strong>Fotoğraf</strong>, <strong>Video</strong> ve <strong>GIF</strong> seçici butonlarına seçili/seçisiz hallerine özel belirgin hover ve tıklama (<code>active</code>) geri bildirimi eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.15</span>
+            <span>Ana Buton Hover Tonu Güçlendirmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Ana mavi butonlarda (<strong>Bu Profilde Toplu İndir</strong> vb.) hover ve tıklama renk geçişi daha belirgin ve net iç çerçeveli hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.14</span>
+            <span>Sıralı Kart & Çentik Geçiş Koreografisi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Kenar çentiği kartın arkasına (<code>z-index</code>) alındı; gizlenirken önce kart tamamen kaybolup ardından çentik çıkıyor, açılırken önce çentik gizlenip ardından kart çıkıyor (sıfır üst üste binme).</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.13</span>
+            <span>Popup Buton & Alt Bilgi İyileştirmeleri</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Ana mavi butonlarda kenar renk taşması giderildi ve hover efekti yukarı kaymadan yalnızca temiz renk geçişi yapacak şekilde düzenlendi.</li>
+            <li><em>"Son Yedek: Hiç"</em> ifadesi <strong>"Henüz yok"</strong>, profil sayacı ise <strong>"Kayıtlı: X profil"</strong> şeklinde daha anlaşılır hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.12</span>
+            <span>Keskin Kenarlık & Bulanıklık Giderme</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Çift kenarlık görünümüne yol açan dış <code>1px</code> gölge halkası kaldırıldı ve <code>background-clip: padding-box</code> eklendi.</li>
+            <li>Windows Chrome'da kart metinlerini hafif bulanıklaştıran <code>will-change: transform</code> + <code>backdrop-filter</code> birleşimi kaldırılarak jilet gibi keskin görünüm sağlandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.11</span>
+            <span>Opaklığı Sabit, Belirgin S-Eğrisi Kayma Animasyonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Kartın sağa kayarken soluklaşması (<code>opacity</code> geçişi) kaldırıldı; tam opaklıkla, belirgin <code>0.56s cubic-bezier(0.83, 0, 0.17, 1)</code> S-eğrisiyle akıcı şekilde kayıp girip çıkıyor.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.10</span>
+            <span>Akıcı S-Eğrisi (EaseInOutQuart) Kayma Animasyonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li>İndirme kartı ve sağ kenar çentiğine ağırdan başlayıp ortada hızlanan, bitişte yumuşakça yavaşlayan <code>cubic-bezier(0.76, 0, 0.24, 1)</code> S-eğrisi geçiş animasyonu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.9</span>
+            <span>Başlık Sadeleştirme & Tarama Modu Hizalı Durum Kapsülü</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Başlık yanındaki durum noktası kaldırılarak <strong>XVault Toplu İndirme</strong> sola sıfır hizalandı; kapatma çarpısı (<code>×</code>) başlıkla dikeyde tam hizalandı.</li>
+            <li>İnce durum kapsülü <strong>Tarama Modu</strong> başlığının sağına, aynı yükseklikte ve hizada taşındı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.8</span>
+            <span>Duraklat İkonu Yanıp Sönme (Fade) Efekti</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Duraklat ikonundaki büyüyüp küçülme (<code>scale</code>) kaldırıldı; ikon artık sabit boyutta yumuşakça görünüp kayboluyor.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.7</span>
+            <span>Dolu Duraklat İkonu & Pulse Efekti</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Duraklat ikonu içi dolu çift çubuk (<code>||</code>) SVG olarak yenilendi ve duraklatıldığında yumuşak <strong>pulse</strong> animasyonu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.6</span>
+            <span>Başlık Yanı Kompakt Durum Çipi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Durum rozeti parantezlerden arındırılıp daha ince ve kompakt bir tasarımla doğrudan <strong>XVault Toplu İndirme</strong> başlığının yanına taşındı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.5</span>
+            <span>Tarama & İndirme Durum Akışı Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Önbellekteki tekrar eşiğine anında ulaşıldığında tarama tamamlandıktan sonra oluşan gereksiz <em>"profili taranıyor..."</em> bildirimi ve zamanlayıcı sızıntısı giderildi.</li>
+            <li>Tarama durum bildirimleri artık üst üste çakışmak yerine birbirini güncelleyerek gösteriliyor.</li>
+            <li>Alt aksiyon butonu canlı duruma tam bağlandı: tararken <strong>Duraklat / Durdur</strong>, arka planda indirirken <strong>İndirmeyi Duraklat / Sürdür</strong>, tamamen bitince <strong>Tekrar Tara</strong> gösterilir.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.4</span>
+            <span>Sağ Kenar Sabitleme & Çentik İyileştirmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>İndirme kartı ve sağ kenar çentiği alttan X sohbet butonuyla (<code>bottom: 12px</code>) hizalandı.</li>
+            <li>İndirme kartı tarayıcının sağ kenarına sıfır (<code>right: 0</code>) oturtuldu; açılıp kapanırken kenardan tam çekmece gibi kayıyor.</li>
+            <li>Kenar çentiği daha kompakt kısaltıldı ve <code>&lt;</code> (chevron) ikonu <code>18×18px</code> olarak büyütüldü.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.3</span>
+            <span>Sonar Durum Göstergesi, Avatar Hizalama & Canlı Durum Rozeti</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Durum göstergesi tam yuvarlak (<code>10×10px</code>) yapıldı; tarama veya indirme aktifken canlı <strong>sonar efekti</strong> ile çalışıyor.</li>
+            <li>Profil avatarı büyütülüp (<code>24×24px</code>) kartın sol hizasına tam oturtuldu.</li>
+            <li>SVG ikonlu ve renk kodlu canlı durum rozeti eklendi: <em>(Taranıyor...)</em>, <em>(İndiriliyor...)</em>, <em>(Duraklatıldı)</em> ve <em>(Tamamlandı)</em>.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.2</span>
+            <span>Kapatma İkonu Düzeltmesi & Tüm Eklentide Kompakt Sayılar</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Toplu İndirme kartındaki kapatma çarpısı daha büyük ve kalın (<code>18px</code>, <code>2.75</code> kalınlık) yapıldı; hover sırasında kaymadan kendi ekseninde dönmesi sağlandı.</li>
+            <li>Google/YouTube tarzı kompakt sayı biçimi (<code>1K</code>, <code>1.2K</code>, <code>1M</code>, <code>1B</code>) Popup, Yan Panel, Yönetim Paneli ve sayfa içi kart dahil eklentinin tamamına uygulandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.1</span>
+            <span>Profil "Toplu İndir" Buton Hizalaması</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Profil başlığındaki <strong>Toplu İndir</strong> butonu X'in kendi butonlarıyla aynı yükseklik (<code>36px</code>), padding ve alt boşluğa (<code>12px</code>) hizalandı; aşırı parlak hover glow efekti kaldırıldı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.2.0</span>
+            <span>Toplu İndirme Kartı Tasarım Yenilemesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Sayfa içi Toplu İndirme kartı daha kompakt, ortalanmış butonlar ve eşit boyutlu Lucide SVG ikonlarıyla yenilendi.</li>
+            <li>Tarama Modu seçicisine akıcı kayan mavi geçiş animasyonu, istatistik sayaçlarına normal yazı kalınlığı ve kompakt sayı biçimi (<code>1K</code>, <code>1M</code>, <code>1B</code>) eklendi.</li>
+            <li>Başlık durum noktası hizalandı, kullanıcı adının yanına profil avatarı eklendi ve kapatma çarpısı kutusuz, üzerine gelince kırmızıya dönen dönme efektli hale getirildi.</li>
+            <li>Kart kapatıldığında sağ kenara kayarak gizlenip oval <code>&lt;</code> çentiğiyle tek tıkla geri açılabilir hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.5</span>
+            <span>Rehber Güncellemesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li><strong>Rehber & Kılavuz</strong> sekmesine arka planda çalışma, sekme değiştirme ve büyük profil taramaları için ayrı pencere kullanım ipucu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.4</span>
+            <span>Alt Klasör Zorlama (onDeterminingFilename) Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Chrome'un <code>onDeterminingFilename</code> kancası eklendi; yönlendirmeler veya başka eklentiler dosya yolunu bozsa bile tüm içerikler kesin olarak <code>İndirilenler\XVault\&lt;kullanıcı_adı&gt;\</code> klasörüne indirilir.</li>
+            <li>Windows özel klasör/dosya adı temizliği (baş/son nokta ve ayrılmış sistem adları) güçlendirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.3</span>
+            <span>Kullanıcı Adı Klasörleme Güçlendirmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Tekil ve toplu indirmelerde <code>İndirilenler → XVault → Kullanıcı Adı → içerikler</code> klasör yapısının her durumda doğru kullanıcı adıyla oluşturulması için DOM/profil yedek tespiti eklendi.</li>
+            <li>Ayarlar önizlemesi artık tam yolu (<code>İndirilenler/XVault/...</code>) gösterecek şekilde güncellendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.2</span>
+            <span>CSP (İçerik Güvenlik Politikası) Uyumluluk Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli ve Yan Panel önizleme görsellerindeki inline <code>onerror</code> tanımları kaldırılarak MV3 CSP uyumlu olay dinleyiciye taşındı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.1</span>
+            <span>Yan Panel (Side Panel) Hata Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Popup üzerinden <strong>Yan Panel</strong> açılırken oluşan Chrome <code>user gesture</code> hatası giderildi; yan panel artık doğrudan tıklama anında hatasız açılıyor.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.1.0</span>
+            <span>Rehber Sekmesi & Lucide SVG İkon Güncellemesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Sol menüye tek tıkla uygulanabilir şablon örnekleri ve kullanım kılavuzu içeren <strong>Rehber & Kılavuz</strong> sekmesi eklendi.</li>
+            <li>Tüm arayüzdeki emoji ikonları <code>assets/icons/lucide/</code> altındaki yüksek kaliteli Lucide SVG ikonlarıyla yenilendi.</li>
+            <li>Sürüm numarası <code>manifest.json</code> üzerinden tüm arayüzlere otomatik yansıtılacak şekilde bağlandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.0.0</span>
+            <span>İlk Sürüm</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Tekil tweet medya indirme ve profilde toplu tarama/indirme (Sadece Yeniler & Tüm Profil modları).</li>
+            <li>Duraklat / Devam Et destekli kalıcı kuyruk motoru ve IndexedDB tekrar önleme veritabanı.</li>
+            <li>PC sıfırlama sonrası kaldığı yerden devam edebilmek için JSON Yedekleme & Geri Yükleme (Birleştir / Üzerine Yaz).</li>
+          </ul>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view-section" id="view-settings">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="setTitle">Settings</h1>
+          <p class="page-desc" data-i18n="setDesc">Filename templates, language, download speed, and deduplication rules.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-save-settings"><span class="icon icon-save"></span> <span data-i18n="btnSaveSettings">Save Settings</span></button>
+      </div>
+
+      <div class="card">
+        <div class="form-grid">
+          <div class="field field-full">
+            <label for="set-language" data-i18n="setLanguageLabel">Interface & Folder Language</label>
+            <select class="select" id="set-language">
+              <option value="auto" data-i18n="setLanguageAuto">Auto (Browser Language)</option>
+              <option value="en">English (Default)</option>
+              <option value="tr">Türkçe</option>
+            </select>
+            <div class="field-hint" data-i18n="setLanguageHint">Defaults to English if your browser language is not yet supported. Collection folders also adapt automatically.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-folder" data-i18n="setFolderLabel">Root Download Folder</label>
+            <input type="text" class="input" id="set-folder" />
+            <div class="field-hint" data-i18n="setFolderHint">Created inside your Chrome Downloads folder.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-concurrency" data-i18n="setConcurrencyLabel">Concurrent Downloads (1–5)</label>
+            <div class="num-field">
+              <input type="number" class="input" id="set-concurrency" min="1" max="5" step="1" />
+              <div class="num-steppers">
+                <button type="button" class="num-step-btn" data-step="up" data-target="set-concurrency" aria-label="Increase"><span class="icon icon-chevron-up"></span></button>
+                <button type="button" class="num-step-btn" data-step="down" data-target="set-concurrency" aria-label="Decrease"><span class="icon icon-chevron-down"></span></button>
+              </div>
+            </div>
+            <div class="field-hint" data-i18n="setConcurrencyHint">Recommended: 2 or 3 (to avoid X rate limits).</div>
+          </div>
+
+          <div class="field field-full">
+            <label for="set-template" data-i18n="setTemplateLabel">Filename & Folder Template</label>
+            <input type="text" class="input" id="set-template" />
+            <div class="field-hint" data-i18n-html="setTemplateHint">All single and bulk downloads are saved under <strong>Downloads → XVault → Username</strong>. Variables: <code>{folder}</code> <code>{username}</code> <code>{displayName}</code> <code>{date}</code> <code>{tweetId}</code> <code>{mediaId}</code> <code>{index}</code> <code>{type}</code> <code>{text}</code> <code>{ext}</code></div>
+            <div class="code-preview" id="set-template-preview">Downloads/XVault/sample_user/2026-11-27_1850123456789_01.jpg</div>
+          </div>
+
+          <div class="field">
+            <label for="set-delay" data-i18n="setDelayLabel">Delay Between Downloads (ms)</label>
+            <div class="num-field">
+              <input type="number" class="input" id="set-delay" min="0" max="5000" step="50" />
+              <div class="num-steppers">
+                <button type="button" class="num-step-btn" data-step="up" data-target="set-delay" aria-label="Increase"><span class="icon icon-chevron-up"></span></button>
+                <button type="button" class="num-step-btn" data-step="down" data-target="set-delay" aria-label="Decrease"><span class="icon icon-chevron-down"></span></button>
+              </div>
+            </div>
+            <div class="field-hint" data-i18n="setDelayHint">Default: 450 ms</div>
+          </div>
+
+          <div class="field">
+            <label for="set-scroll-speed" data-i18n="setSpeedLabel">Bulk Scan Speed</label>
+            <select class="select" id="set-scroll-speed">
+              <option value="slow" data-i18n="speedSlow">Slow (Safest)</option>
+              <option value="normal" data-i18n="speedNormal">Normal (Recommended)</option>
+              <option value="fast" data-i18n="speedFast">Fast</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="set-scan-engine" data-i18n="setEngineLabel">Bulk Scan Engine</label>
+            <select class="select" id="set-scan-engine">
+              <option value="hybrid" data-i18n="engineHybrid">Hybrid: Fast API + Scroll Fallback (Recommended)</option>
+              <option value="api" data-i18n="engineApi">Fast API Only (No Scrolling)</option>
+              <option value="scroll" data-i18n="engineScroll">Classic Page Scroll</option>
+            </select>
+            <div class="field-hint" data-i18n="setEngineHint">Fast API mode keeps running seamlessly even when switching tabs or minimizing the browser.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-stop-threshold" data-i18n="setThresholdLabel">"Only New" Stop Threshold</label>
+            <div class="num-field">
+              <input type="number" class="input" id="set-stop-threshold" min="3" max="100" step="1" />
+              <div class="num-steppers">
+                <button type="button" class="num-step-btn" data-step="up" data-target="set-stop-threshold" aria-label="Increase"><span class="icon icon-chevron-up"></span></button>
+                <button type="button" class="num-step-btn" data-step="down" data-target="set-stop-threshold" aria-label="Decrease"><span class="icon icon-chevron-down"></span></button>
+              </div>
+            </div>
+            <div class="field-hint" data-i18n="setThresholdHint">Automatically stops scanning after seeing this many already-downloaded items in a row.</div>
+          </div>
+
+          <div class="field">
+            <label data-i18n="setDupLabel">Duplicate Protection</label>
+            <label class="toggle-row">
+              <span data-i18n="setDupToggle">Prevent Duplicate Downloads (Deduplication)</span>
+              <input type="checkbox" id="set-skip-dup" />
+            </label>
+            <div class="field-hint" data-i18n="setDupHint">Previously downloaded media is automatically skipped during bulk scans.</div>
+          </div>
+
+          <div class="field">
+            <label data-i18n="setAutoBackupLabel">Automatic JSON Backup</label>
+            <label class="toggle-row">
+              <span data-i18n="setAutoBackupToggle">Automatically download backup periodically</span>
+              <input type="checkbox" id="set-auto-backup" />
+            </label>
+            <div class="field-hint" data-i18n-html="setAutoBackupHint">Backups are automatically saved to <code>XVault/_Backups/</code>.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-auto-backup-count" data-i18n="setAutoBackupEveryLabel">Auto-Backup Interval (New Downloads)</label>
+            <div class="num-field">
+              <input type="number" class="input" id="set-auto-backup-count" min="50" max="5000" step="50" />
+              <div class="num-steppers">
+                <button type="button" class="num-step-btn" data-step="up" data-target="set-auto-backup-count" aria-label="Increase"><span class="icon icon-chevron-up"></span></button>
+                <button type="button" class="num-step-btn" data-step="down" data-target="set-auto-backup-count" aria-label="Decrease"><span class="icon icon-chevron-down"></span></button>
+              </div>
+            </div>
+            <div class="field-hint" data-i18n="setAutoBackupEveryHint">Default: creates an automatic backup every 500 new downloads.</div>
+          </div>
+
+          <div class="field">
+            <label data-i18n="setNotifLabel">Desktop Notifications</label>
+            <label class="toggle-row">
+              <span data-i18n="setNotifToggle">Show desktop notification when bulk download finishes</span>
+              <input type="checkbox" id="set-notifications" />
+            </label>
+            <div class="field-hint" data-i18n="setNotifHint">Sends a Windows/Chrome notification when large background downloads finish.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 16px;">
+        <div style="margin-bottom: 14px;">
+          <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 4px;">
+            <span class="icon icon-folder-open" style="color:#38bdf8;"></span> <span data-i18n="setOwnTitle">Own Profile Organization (Bookmarks, Likes & Posts)</span>
+          </h3>
+          <p style="font-size: 12.5px; color: var(--text-secondary);" data-i18n-html="setOwnDesc">
+            Groups your logged-in account's <strong>Bookmarks</strong> (<code>x.com/i/history</code>), <strong>Likes</strong> (<code>x.com/i/history/likes</code>), and <strong>Own Posts</strong> under your own username folder while keeping original author names.
+          </p>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label data-i18n="setOwnToggleLabel">Own Profile Subfolders</label>
+            <label class="toggle-row">
+              <span data-i18n="setOwnToggle">Group Bookmarks, Likes, and Own Posts under my profile folder</span>
+              <input type="checkbox" id="set-organize-own" />
+            </label>
+            <div class="field-hint" data-i18n="setOwnToggleHint">When off, all downloads go directly into the posting author's folder.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-own-username" data-i18n="setOwnUserLabel">Own Profile Folder Name (Optional)</label>
+            <input type="text" class="input" id="set-own-username" data-i18n-placeholder="setOwnUserPlaceholder" placeholder="Leave blank to auto-detect your X username" />
+            <div class="field-hint" data-i18n-html="setOwnUserHint">Example: <code>my_account</code> (leave blank to auto-detect the logged-in handle).</div>
+          </div>
+
+          <div class="field">
+            <label for="set-bookmarks-folder" data-i18n="setBmFolderLabel">Bookmarks Subfolder (Blank = Auto)</label>
+            <input type="text" class="input" id="set-bookmarks-folder" placeholder="Auto: Bookmarks / Yer_Isaretleri" />
+          </div>
+
+          <div class="field">
+            <label for="set-likes-folder" data-i18n="setLikesFolderLabel">Likes Subfolder (Blank = Auto)</label>
+            <input type="text" class="input" id="set-likes-folder" placeholder="Auto: Likes / Begeniler" />
+          </div>
+
+          <div class="field">
+            <label for="set-own-posts-folder" data-i18n="setPostsFolderLabel">Own Posts Subfolder (Blank = Auto)</label>
+            <input type="text" class="input" id="set-own-posts-folder" placeholder="Auto: Posts / Gonderiler" />
+          </div>
+
+          <div class="field field-full">
+            <label for="set-own-template" data-i18n="setOwnTemplateLabel">Own Profile & Collection Template</label>
+            <input type="text" class="input" id="set-own-template" />
+            <div class="field-hint" data-i18n-html="setOwnTemplateHint">
+              Variables: <code>{folder}</code> <code>{owner}</code> <code>{collection}</code> <code>{username}</code> <code>{date}</code> <code>{tweetId}</code> <code>{index}</code> <code>{type}</code> <code>{text}</code> <code>{ext}</code>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetAuthor">With Author Subfolder (Default)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-own-preset="{folder}/{owner}/{collection}/{username}_{date}_{tweetId}_{index}.{ext}" data-i18n="setOwnPresetFlat">Flat Collection (No Author Subfolder)</button>
+            </div>
+          </div>
+
+          <div class="field field-full">
+            <label data-i18n="setOwnPreviewLabel">Live Folder Preview for Your Profile</label>
+            <div class="code-preview" id="set-own-preview" style="line-height: 1.75; white-space: pre-line;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+import { formatRelativeTimeTR, formatCompactCount } from '../shared/settings.js';
+import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
+
+let activeLang = resolveLanguage('auto');
+applyI18nToDocument(activeLang);
+
+const elStatusPill = document.getElementById('status-pill');
+const elDownloaded = document.getElementById('kpi-downloaded');
+const elQueued = document.getElementById('kpi-queued');
+const elQueueSummary = document.getElementById('queue-summary');
+const elQueuePercent = document.getElementById('queue-percent');
+const elQueueProgress = document.getElementById('queue-progress');
+const btnTogglePause = document.getElementById('btn-toggle-pause');
+const btnClearDone = document.getElementById('btn-clear-done');
+const btnQuickBackup = document.getElementById('btn-quick-backup');
+const btnOpenSidepanel = document.getElementById('btn-open-sidepanel');
+const btnOpenDashboard = document.getElementById('btn-open-dashboard');
+const elLastBackup = document.getElementById('last-backup-text');
+const elTrackedProfiles = document.getElementById('tracked-profiles-text');
+const elPopupVersion = document.getElementById('popup-version');
+const elBackupReminder = document.getElementById('popup-backup-reminder');
+const elReminderText = document.getElementById('popup-reminder-text');
+
+if (elPopupVersion && typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
+  elPopupVersion.textContent = `v${chrome.runtime.getManifest().version}`;
+}
+
+let currentState = null;
+let currentWindowId = null;
+
+if (typeof chrome !== 'undefined' && chrome.windows?.getCurrent) {
+  chrome.windows.getCurrent((win) => {
+    if (win?.id) currentWindowId = win.id;
+  });
+}
+
+function sendMsg(type, payload = {}) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type, payload }, (res) => {
+      resolve(res || { ok: false });
+    });
+  });
+}
+
+function showToast(msg, kind = 'info') {
+  const existing = document.querySelector('.ext-toast');
+  if (existing) existing.remove();
+  const el = document.createElement('div');
+  el.className = `ext-toast is-${kind}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function render(state) {
+  if (!state) return;
+  currentState = state;
+  activeLang = resolveLanguage(state.settings?.language || 'auto');
+  applyI18nToDocument(activeLang);
+
+  const q = state.stats?.queueStats || {};
+  const remaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
+  const completedInQueue = q.completed || 0;
+  const totalInQueue = remaining + completedInQueue + (q.failed || 0);
+  const pct = totalInQueue > 0 ? Math.round((completedInQueue / totalInQueue) * 100) : 0;
+
+  const totalDl = state.stats?.totalDownloaded || 0;
+  elDownloaded.textContent = formatCompactCount(totalDl);
+  elDownloaded.title = String(totalDl);
+  elQueued.textContent = formatCompactCount(remaining);
+  elQueued.title = String(remaining);
+
+  elQueueProgress.style.width = `${pct}%`;
+  elQueueProgress.classList.toggle('is-paused', Boolean(state.isPaused));
+  elQueuePercent.textContent = `${pct}%`;
+
+  if (state.bulkScanState?.active) {
+    elQueueSummary.textContent = state.bulkScanState.paused
+      ? `${t('statusPaused', {}, activeLang)} (@${state.bulkScanState.username})`
+      : `${t('statusScanning', {}, activeLang)} @${state.bulkScanState.username} (${formatCompactCount(state.bulkScanState.scannedCount)})`;
+  } else if (remaining > 0) {
+    elQueueSummary.textContent = state.isPaused
+      ? `${t('statusPaused', {}, activeLang)} (${formatCompactCount(remaining)})`
+      : `${t('statusDownloading', {}, activeLang)} (${formatCompactCount(completedInQueue)}/${formatCompactCount(totalInQueue)})`;
+  } else if (completedInQueue > 0) {
+    elQueueSummary.textContent = `${formatCompactCount(completedInQueue)} ${t('statusCompleted', {}, activeLang)} ✓`;
+  } else {
+    elQueueSummary.textContent = t('noActiveDownload', {}, activeLang);
+  }
+
+  // Status pill
+  if (state.isPaused && (remaining > 0 || state.bulkScanState?.active)) {
+    elStatusPill.className = 'pill pill-paused';
+    elStatusPill.innerHTML = `<span class="dot"></span>${t('statusPaused', {}, activeLang)}`;
+  } else if (remaining > 0 || state.bulkScanState?.active) {
+    elStatusPill.className = 'pill pill-running';
+    elStatusPill.innerHTML = `<span class="dot"></span>${t('statusActive', {}, activeLang)}`;
+  } else {
+    elStatusPill.className = 'pill pill-idle';
+    elStatusPill.innerHTML = `<span class="dot"></span>${t('statusReady', {}, activeLang)}`;
+  }
+
+  // Pause / Resume & Clear buttons
+  const isBusy = remaining > 0 || Boolean(state.bulkScanState?.active);
+  btnTogglePause.disabled = !isBusy;
+  if (state.isPaused) {
+    btnTogglePause.className = 'btn btn-primary btn-sm';
+    btnTogglePause.innerHTML = `<span class="icon icon-play icon-sm"></span> ${t('btnResume', {}, activeLang)}`;
+  } else {
+    btnTogglePause.className = 'btn btn-warn btn-sm';
+    btnTogglePause.innerHTML = `<span class="icon icon-pause icon-sm"></span> ${t('btnPause', {}, activeLang)}`;
+  }
+
+  btnClearDone.disabled = completedInQueue === 0;
+
+  elLastBackup.textContent = formatRelativeTimeTR(state.settings?.lastBackupAt, activeLang);
+  const profCount = state.stats?.trackedProfiles || 0;
+  elTrackedProfiles.textContent = t('trackedProfilesCount', { n: formatCompactCount(profCount) }, activeLang);
+
+  // Update available banner
+  const elUpd = document.getElementById('popup-update-banner');
+  const elUpdText = document.getElementById('popup-update-text');
+  const elUpdLink = document.getElementById('popup-update-link');
+  if (elUpd && state.updateInfo?.hasUpdate) {
+    elUpd.classList.add('is-visible');
+    if (elUpdText) elUpdText.textContent = t('updAvailableShort', { v: state.updateInfo.latestVersion }, activeLang);
+    if (elUpdLink) elUpdLink.href = state.updateInfo.downloadUrl || state.updateInfo.releaseUrl || '#';
+  } else if (elUpd) {
+    elUpd.classList.remove('is-visible');
+  }
+
+  // Post-update "What's New" banner
+  const elWn = document.getElementById('popup-whats-new');
+  const elWnText = document.getElementById('popup-whats-new-text');
+  if (elWn && state.whatsNew?.version) {
+    elWn.classList.add('is-visible');
+    if (elWnText) elWnText.textContent = t('whatsNewTitle', { v: state.whatsNew.version }, activeLang);
+  } else if (elWn) {
+    elWn.classList.remove('is-visible');
+  }
+
+  // Backup reminder badge
+  const rem = state.backupReminder;
+  if (elBackupReminder && rem?.needed) {
+    elBackupReminder.classList.add('is-visible');
+    if (elReminderText) {
+      elReminderText.textContent = t(
+        'backupReminderShort',
+        { n: formatCompactCount(rem.newSinceLastBackup) },
+        activeLang
+      );
+    }
+  } else if (elBackupReminder) {
+    elBackupReminder.classList.remove('is-visible');
+  }
+}
+
+btnTogglePause.addEventListener('click', async () => {
+  if (!currentState) return;
+  const type = currentState.isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE';
+  const res = await sendMsg(type);
+  if (res.ok) render(res.data);
+});
+
+btnClearDone.addEventListener('click', async () => {
+  await sendMsg('CLEAR_COMPLETED');
+  const res = await sendMsg('GET_STATE');
+  if (res.ok) render(res.data);
+  showToast(t('clearedCompletedToast', {}, activeLang), 'info');
+});
+
+btnQuickBackup.addEventListener('click', async () => {
+  const res = await sendMsg('EXPORT_BACKUP', {
+    includeQueue: true,
+    includeSettings: true,
+    saveToFolder: true
+  });
+  if (!res.ok) {
+    showToast(t('backupCreateErr', {}, activeLang), 'error');
+    return;
+  }
+  const { backup } = res.data;
+  showToast(t('backupDownloadedToast', { n: backup.stats.downloadedCount }, activeLang), 'success');
+});
+
+btnOpenSidepanel.addEventListener('click', () => {
+  if (chrome.sidePanel?.open && currentWindowId !== null) {
+    chrome.sidePanel
+      .open({ windowId: currentWindowId })
+      .then(() => window.close())
+      .catch((err) => showToast(t('sidePanelOpenErr', { err: err?.message || '' }, activeLang), 'error'));
+  } else {
+    showToast(t('sidePanelWindowErr', {}, activeLang), 'warn');
+  }
+});
+
+btnOpenDashboard.addEventListener('click', async () => {
+  await sendMsg('OPEN_DASHBOARD');
+  window.close();
+});
+
+document.getElementById('popup-whats-new-btn')?.addEventListener('click', async () => {
+  await sendMsg('DISMISS_WHATS_NEW');
+  await sendMsg('OPEN_DASHBOARD', { view: 'guide' });
+  window.close();
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'STATE_UPDATED') {
+    render(msg.payload);
+  }
+});
+
+sendMsg('GET_STATE').then((res) => {
+  if (res.ok) render(res.data);
+});

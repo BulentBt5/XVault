@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XVault Pro</title>
+  <link rel="stylesheet" href="../shared/ui.css" />
+  <style>
+    body {
+      width: 344px;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .kpi {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 10px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .kpi-val {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .kpi-val.c-blue { color: #38bdf8; }
+    .kpi-val.c-green { color: #34d399; }
+    .kpi-lbl {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+    .queue-box {
+      margin-bottom: 10px;
+      padding: 12px;
+    }
+    .queue-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .queue-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 9px;
+    }
+    .queue-controls .btn {
+      flex: 1;
+    }
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .nav-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .backup-meta {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .backup-reminder {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      color: #fcd34d;
+      font-size: 11.5px;
+    }
+    .backup-reminder.is-visible {
+      display: flex;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand-row">
+      <div class="brand-icon"><span class="icon icon-download"></span></div>
+      <div>
+        <div class="brand-name">XVault Pro</div>
+        <div class="brand-sub"><span id="popup-version">v1.7.0</span> · <span data-i18n="globalControl">Global Control</span></div>
+      </div>
+    </div>
+    <span class="pill pill-idle" id="status-pill"><span class="dot"></span><span data-i18n="statusReady">Ready</span></span>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <span class="kpi-lbl" data-i18n="kpiTotalDownloaded">Total Downloaded</span>
+      <span class="kpi-val c-green" id="kpi-downloaded">0</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl" data-i18n="kpiInQueue">In Queue</span>
+      <span class="kpi-val c-blue" id="kpi-queued">0</span>
+    </div>
+  </div>
+
+  <div class="card queue-box">
+    <div class="queue-top">
+      <span id="queue-summary" data-i18n="noActiveDownload">No active downloads</span>
+      <span id="queue-percent">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="queue-progress" style="width: 0%"></div>
+    </div>
+    <div class="queue-controls">
+      <button class="btn btn-warn btn-sm" id="btn-toggle-pause" disabled><span class="icon icon-pause icon-sm"></span> <span data-i18n="btnPause">Pause</span></button>
+      <button class="btn btn-secondary btn-sm" id="btn-clear-done" disabled data-i18n="btnClear">Clear</button>
+    </div>
+  </div>
+
+  <div class="backup-reminder" id="popup-update-banner" style="background:rgba(56,189,248,0.12); border-color:rgba(56,189,248,0.35); color:#7dd3fc;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
+      <span class="inline-icon-label"><span class="icon icon-sparkles icon-sm"></span><span id="popup-update-text"></span></span>
+      <a id="popup-update-link" href="#" target="_blank" class="btn btn-primary btn-sm" style="padding:3px 8px; font-size:11px; height:auto;" data-i18n="updDownloadBtn">Download Update</a>
+    </div>
+  </div>
+
+  <div class="backup-reminder" id="popup-whats-new" style="background:rgba(16,185,129,0.12); border-color:rgba(16,185,129,0.35); color:#6ee7b7;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
+      <span class="inline-icon-label"><span class="icon icon-sparkles icon-sm"></span><span id="popup-whats-new-text"></span></span>
+      <button type="button" id="popup-whats-new-btn" class="btn btn-success btn-sm" style="padding:3px 8px; font-size:11px; height:auto;" data-i18n="whatsNewBtn">See What's New</button>
+    </div>
+  </div>
+
+  <div class="backup-reminder" id="popup-backup-reminder">
+    <span class="inline-icon-label"><span class="icon icon-info icon-sm"></span><span id="popup-reminder-text"></span></span>
+  </div>
+
+  <div class="action-stack">
+    <button class="btn btn-success" id="btn-quick-backup">
+      <span class="icon icon-hard-drive-download"></span> <span data-i18n="btnJsonBackup">Backup Download History (JSON)</span>
+    </button>
+  </div>
+
+  <div class="nav-grid">
+    <button class="btn btn-secondary btn-sm" id="btn-open-sidepanel"><span class="icon icon-panel-right icon-sm"></span> <span data-i18n="btnSidePanel">Side Panel</span></button>
+    <button class="btn btn-secondary btn-sm" id="btn-open-dashboard"><span class="icon icon-settings icon-sm"></span> <span data-i18n="btnDashboard">Dashboard</span></button>
+  </div>
+
+  <div class="backup-meta">
+    <span><span data-i18n="lastBackup">Last Backup:</span> <strong id="last-backup-text">—</strong></span>
+    <span id="tracked-profiles-text"></span>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

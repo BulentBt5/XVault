@@ -1,0 +1,834 @@
+/* XVault — On-Page X/Twitter UI Styles */
+
+.xvault-tweet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  border-radius: 9999px;
+  padding: 6px 8px;
+  margin-left: 2px;
+  color: rgb(113, 118, 123);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.xvault-tweet-btn:hover {
+  color: #1d9bf0;
+  background-color: rgba(29, 155, 240, 0.12);
+}
+
+.xvault-tweet-btn:active {
+  transform: scale(0.93);
+}
+
+.xvault-tweet-btn.is-downloaded {
+  color: #10b981;
+}
+
+.xvault-tweet-btn.is-downloaded:hover {
+  color: #059669;
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+.xvault-tweet-btn.is-loading {
+  color: #1d9bf0;
+  pointer-events: none;
+}
+
+.xvault-tweet-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.xvault-tweet-btn-count {
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+@keyframes xvaultSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.xvault-spin {
+  animation: xvaultSpin 0.8s linear infinite;
+}
+
+/* Profile Bulk Download Button (Aligned with X's native profile action buttons) */
+.xvault-profile-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 16px;
+  margin: 0 8px 12px 0;
+  border: 1px solid rgba(29, 155, 240, 0.5);
+  border-radius: 9999px;
+  background: rgba(29, 155, 240, 0.14);
+  color: #1d9bf0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.xvault-profile-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.xvault-profile-btn:hover {
+  background: #1d9bf0;
+  color: #ffffff;
+  border-color: #1d9bf0;
+  box-shadow: none;
+}
+
+/* Floating Bulk Control HUD (Docked Flush to Right Edge & Razor-Sharp Rendering) */
+#xvault-bulk-hud {
+  position: fixed;
+  right: 0;
+  bottom: 12px;
+  width: 320px;
+  z-index: 2147483641;
+  background: #0e141f;
+  background-clip: padding-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: none;
+  border-radius: 16px 0 0 16px;
+  box-shadow: -10px 14px 36px rgba(0, 0, 0, 0.58);
+  color: #f1f5f9;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  padding: 13px 14px;
+  opacity: 1;
+  transform: translateX(105%);
+  pointer-events: none;
+  transition: transform 0.52s cubic-bezier(0.83, 0, 0.17, 1);
+}
+
+#xvault-bulk-hud.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+/* Right-edge Docked Compact Oval Pull Tab (<) — sits behind HUD */
+#xvault-edge-tab {
+  position: fixed;
+  right: 0;
+  bottom: 12px;
+  z-index: 2147483640;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 5px 0 7px;
+  background: #0e141f;
+  background-clip: padding-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: none;
+  border-radius: 999px 0 0 999px;
+  color: #e2e8f0;
+  cursor: pointer;
+  box-shadow: -4px 6px 20px rgba(0, 0, 0, 0.45);
+  opacity: 1;
+  transform: translateX(105%);
+  pointer-events: none;
+  transition:
+    transform 0.3s cubic-bezier(0.83, 0, 0.17, 1),
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+#xvault-edge-tab.is-visible {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+#xvault-edge-tab svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
+}
+
+#xvault-edge-tab:hover {
+  background: rgba(29, 155, 240, 0.22);
+  color: #ffffff;
+  border-color: rgba(29, 155, 240, 0.45);
+}
+
+.xvault-hud-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.xvault-hud-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.xvault-hud-brand {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.xvault-hud-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 0;
+  min-height: 22px;
+}
+
+.xvault-hud-user-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.xvault-hud-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  min-height: 10px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.xvault-hud-dot.is-scanning {
+  background: #38bdf8;
+}
+
+.xvault-hud-dot.is-downloading {
+  background: #10b981;
+}
+
+.xvault-hud-dot.is-completed {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.xvault-hud-dot.is-paused {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.xvault-hud-dot.is-sonar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  opacity: 0.7;
+  animation: xvaultSonar 1.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  pointer-events: none;
+}
+
+.xvault-hud-dot.is-scanning.is-sonar::after {
+  background: #38bdf8;
+}
+
+.xvault-hud-dot.is-downloading.is-sonar::after {
+  background: #10b981;
+}
+
+@keyframes xvaultSonar {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+.xvault-hud-avatar {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+.xvault-hud-user {
+  font-size: 12.5px;
+  color: #38bdf8;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Own Profile / History Quick Section Switcher (Gönderiler | Yer İşaretleri | Beğeniler) */
+.xvault-own-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.xvault-own-pill {
+  height: 27px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.xvault-own-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
+}
+
+.xvault-own-pill.is-active {
+  background: rgba(29, 155, 240, 0.16);
+  border-color: rgba(29, 155, 240, 0.48);
+  color: #38bdf8;
+}
+
+.xvault-own-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Section Head Row (TARAMA MODU left + Status Capsule right) */
+.xvault-hud-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  min-height: 18px;
+}
+
+.xvault-hud-section-head .xvault-hud-label {
+  margin-bottom: 0;
+  line-height: 1;
+}
+
+/* Slim Right-Aligned Status Capsule */
+.xvault-hud-status-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.xvault-hud-status-slot.is-empty {
+  display: none;
+}
+
+.xvault-hud-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3.5px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.xvault-hud-status-badge svg {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.xvault-hud-status-badge.is-scanning {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
+}
+
+.xvault-hud-status-badge.is-downloading {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(99, 102, 241, 0.35);
+  color: #818cf8;
+}
+
+.xvault-hud-status-badge.is-paused {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.32);
+  color: #fbbf24;
+}
+
+.xvault-hud-status-badge.is-paused svg {
+  animation: xvaultPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes xvaultPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.xvault-hud-status-badge.is-completed {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.xvault-hud-close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin-right: -2px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.xvault-hud-close svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  transform-origin: 50% 50%;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xvault-hud-close:hover {
+  color: #ef4444;
+}
+
+.xvault-hud-close:hover svg {
+  transform: rotate(90deg);
+}
+
+.xvault-hud-tip {
+  background: rgba(29, 155, 240, 0.1);
+  border: 1px solid rgba(29, 155, 240, 0.22);
+  border-radius: 9px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  color: #bae6fd;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xvault-link-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: #38bdf8;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+}
+
+.xvault-link-btn:hover {
+  text-decoration: underline;
+}
+
+.xvault-hud-section {
+  margin-bottom: 10px;
+}
+
+.xvault-hud-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-bottom: 5px;
+}
+
+/* Sliding Segmented Control */
+.xvault-seg-group {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.xvault-seg-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 6px;
+  background: linear-gradient(135deg, #1d9bf0, #3b82f6);
+  box-shadow: 0 2px 8px rgba(29, 155, 240, 0.35);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.xvault-seg-group[data-active-mode="all"] .xvault-seg-indicator {
+  transform: translateX(100%);
+}
+
+.xvault-seg-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  height: 29px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: color 0.18s ease;
+}
+
+.xvault-seg-btn.is-active {
+  color: #ffffff;
+}
+
+.xvault-seg-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Media Type Filter Pills */
+.xvault-chip-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.xvault-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #94a3b8;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.xvault-chip input {
+  display: none;
+}
+
+.xvault-chip:not(.is-disabled):hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+}
+
+.xvault-chip.is-checked {
+  background: rgba(29, 155, 240, 0.12);
+  border-color: rgba(29, 155, 240, 0.35);
+  color: #e2e8f0;
+}
+
+.xvault-chip.is-checked:not(.is-disabled):hover {
+  background: rgba(29, 155, 240, 0.24);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #ffffff;
+}
+
+.xvault-chip:not(.is-disabled):active {
+  transform: scale(0.97);
+}
+
+.xvault-chip.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Compact Stats Grid (Normal Font Weight Numbers) */
+.xvault-hud-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 11px;
+}
+
+.xvault-stat-box {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 9px;
+  padding: 7px 4px;
+  text-align: center;
+}
+
+.xvault-stat-val {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+
+.xvault-stat-val.is-blue { color: #38bdf8; }
+.xvault-stat-val.is-amber { color: #fbbf24; }
+
+.xvault-stat-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mini In-Card Download Progress Bar */
+.xvault-hud-progress {
+  margin-bottom: 10px;
+}
+
+.xvault-hud-progress.is-hidden {
+  display: none;
+}
+
+.xvault-hud-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 5px;
+}
+
+.xvault-hud-progress-meta strong {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.xvault-hud-progress-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.xvault-hud-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #1d9bf0, #6366f1);
+  transition: width 0.25s ease, background 0.2s ease;
+}
+
+.xvault-hud-progress-fill.is-paused {
+  background: #f59e0b;
+}
+
+.xvault-hud-progress-fill.is-done {
+  background: #10b981;
+}
+
+/* Action Buttons (Centered Text + Equal-Sized SVG Icons) */
+.xvault-hud-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.xvault-btn {
+  flex: 1;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  transition: all 0.16s ease;
+}
+
+.xvault-btn svg,
+.xvault-chip svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.xvault-btn-primary {
+  background: linear-gradient(135deg, #1d9bf0, #3b82f6);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(29, 155, 240, 0.3);
+}
+
+.xvault-btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.xvault-btn-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  color: #fbbf24;
+}
+
+.xvault-btn-warn:hover {
+  background: rgba(245, 158, 11, 0.24);
+}
+
+.xvault-btn-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  color: #f87171;
+}
+
+.xvault-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
+
+/* Toast Notifications */
+#xvault-toast-container {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.xvault-toast {
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 4px solid #38bdf8;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(12px);
+  max-width: 320px;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.xvault-toast.is-success { border-left-color: #10b981; }
+.xvault-toast.is-warn { border-left-color: #f59e0b; }
+.xvault-toast.is-error { border-left-color: #ef4444; }
+.xvault-toast.is-hiding {
+  opacity: 0;
+  transform: translateX(16px);
+}
+
+/* Active-Scan Navigation Guard Modal */
+#xvault-nav-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  background: rgba(5, 8, 14, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+}
+
+.xvault-guard-card {
+  width: 100%;
+  max-width: 380px;
+  background: #0e141f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+  color: #f8fafc;
+}
+
+.xvault-guard-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+
+.xvault-guard-body {
+  font-size: 13px;
+  color: #94a3b8;
+  line-height: 1.55;
+  margin-bottom: 16px;
+}
+
+.xvault-guard-actions {
+  display: flex;
+  gap: 8px;
+}
