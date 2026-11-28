@@ -1,8 +1,9 @@
-import { formatRelativeTimeTR, formatCompactCount } from '../shared/settings.js';
+import { formatRelativeTimeTR, formatCompactCount, applyThemeToDocument } from '../shared/settings.js';
 import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
+applyThemeToDocument('auto');
 
 const elStatusPill = document.getElementById('status-pill');
 const elDownloaded = document.getElementById('kpi-downloaded');
@@ -57,6 +58,7 @@ function render(state) {
   currentState = state;
   activeLang = resolveLanguage(state.settings?.language || 'auto');
   applyI18nToDocument(activeLang);
+  applyThemeToDocument(state.settings?.theme || 'auto');
 
   const q = state.stats?.queueStats || {};
   const remaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
@@ -100,15 +102,23 @@ function render(state) {
     elStatusPill.innerHTML = `<span class="dot"></span>${t('statusReady', {}, activeLang)}`;
   }
 
-  // Pause / Resume & Clear buttons
+  // Pause / Resume / Completed / Ready button states
   const isBusy = remaining > 0 || Boolean(state.bulkScanState?.active);
   btnTogglePause.disabled = !isBusy;
-  if (state.isPaused) {
+  if (!isBusy) {
+    if (completedInQueue > 0) {
+      btnTogglePause.className = 'btn btn-success btn-sm';
+      btnTogglePause.innerHTML = `<span class="icon icon-check icon-sm"></span> <span>${t('statusCompleted', {}, activeLang)}</span>`;
+    } else {
+      btnTogglePause.className = 'btn btn-secondary btn-sm';
+      btnTogglePause.innerHTML = `<span class="icon icon-check icon-sm"></span> <span>${t('statusReady', {}, activeLang)}</span>`;
+    }
+  } else if (state.isPaused) {
     btnTogglePause.className = 'btn btn-primary btn-sm';
-    btnTogglePause.innerHTML = `<span class="icon icon-play icon-sm"></span> ${t('btnResume', {}, activeLang)}`;
+    btnTogglePause.innerHTML = `<span class="icon icon-play icon-sm"></span> <span>${t('btnResume', {}, activeLang)}</span>`;
   } else {
     btnTogglePause.className = 'btn btn-warn btn-sm';
-    btnTogglePause.innerHTML = `<span class="icon icon-pause icon-sm"></span> ${t('btnPause', {}, activeLang)}`;
+    btnTogglePause.innerHTML = `<span class="icon icon-pause icon-sm"></span> <span>${t('btnPause', {}, activeLang)}</span>`;
   }
 
   btnClearDone.disabled = completedInQueue === 0;

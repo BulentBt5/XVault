@@ -2,13 +2,15 @@ import {
   buildDownloadFilename,
   formatDateTimeTR,
   formatRelativeTimeTR,
-  formatCompactCount
+  formatCompactCount,
+  applyThemeToDocument
 } from '../shared/settings.js';
 import { validateBackupPayload } from '../shared/backup.js';
 import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
+applyThemeToDocument('auto');
 
 let currentState = null;
 let historyCache = [];
@@ -165,6 +167,7 @@ function renderState(state) {
   currentState = state;
   activeLang = resolveLanguage(state.settings?.language || 'auto');
   applyI18nToDocument(activeLang);
+  applyThemeToDocument(state.settings?.theme || 'auto');
   customSelectSyncers.forEach((fn) => fn());
 
   const stats = state.stats || {};
@@ -239,20 +242,30 @@ function renderState(state) {
     ? t('ovActiveDownloading', {}, activeLang)
     : t('statusReady', {}, activeLang);
 
-  // Pause/Resume buttons
+  // Pause / Resume / Completed / Ready button states
+  const isBusy = remaining > 0 || Boolean(state.bulkScanState?.active);
+  const hasCompleted = (q.completed || 0) > 0;
   const pauseButtons = [
     document.getElementById('ov-toggle-pause'),
     document.getElementById('q-toggle-pause')
   ];
   for (const b of pauseButtons) {
     if (!b) continue;
-    b.disabled = remaining === 0 && !state.bulkScanState?.active;
-    if (state.isPaused) {
+    b.disabled = !isBusy;
+    if (!isBusy) {
+      if (hasCompleted) {
+        b.className = 'btn btn-success';
+        b.innerHTML = `<span class="icon icon-check"></span> <span>${escapeHtml(t('statusCompleted', {}, activeLang))}</span>`;
+      } else {
+        b.className = 'btn btn-secondary';
+        b.innerHTML = `<span class="icon icon-check"></span> <span>${escapeHtml(t('statusReady', {}, activeLang))}</span>`;
+      }
+    } else if (state.isPaused) {
       b.className = 'btn btn-primary';
-      b.innerHTML = `<span class="icon icon-play"></span> ${escapeHtml(t('btnResume', {}, activeLang))}`;
+      b.innerHTML = `<span class="icon icon-play"></span> <span>${escapeHtml(t('btnResume', {}, activeLang))}</span>`;
     } else {
       b.className = 'btn btn-warn';
-      b.innerHTML = `<span class="icon icon-pause"></span> ${escapeHtml(t('btnPause', {}, activeLang))}`;
+      b.innerHTML = `<span class="icon icon-pause"></span> <span>${escapeHtml(t('btnPause', {}, activeLang))}</span>`;
     }
   }
 
@@ -398,7 +411,7 @@ function renderHistoryTable() {
         <td><a href="https://x.com/${escapeHtml(item.username)}" target="_blank" style="color:#38bdf8; text-decoration:none; font-weight:700;">@${escapeHtml(item.username)}</a></td>
         <td>${mediaLabel(item.mediaType)}</td>
         <td><a href="https://x.com/${escapeHtml(item.username)}/status/${escapeHtml(item.tweetId)}" target="_blank" style="color:var(--text-secondary);">#${escapeHtml(item.tweetId)}</a></td>
-        <td style="color:var(--text-secondary);">${formatDateTimeTR(item.downloadedAt)}</td>
+        <td style="color:var(--text-secondary);">${formatDateTimeTR(item.downloadedAt, activeLang)}</td>
         <td>
           <div style="display:flex; gap:6px;">
             <button class="btn-icon-box" data-hact="redownload" title="${escapeHtml(t('histRedownloadTitle', {}, activeLang))}"><span class="icon icon-download icon-sm"></span></button>
@@ -487,7 +500,7 @@ function renderProfiles() {
               <span class="pill pill-completed" style="flex-shrink:0;" title="${p.totalDownloaded || 0}">${escapeHtml(t('profMediaCount', { n: formatCompactCount(p.totalDownloaded || 0) }, activeLang))}</span>
             </div>
             <div class="profile-date">
-              ${escapeHtml(t('profLastAction', { date: formatDateTimeTR(p.lastScanAt) }, activeLang))}
+              ${escapeHtml(t('profLastAction', { date: formatDateTimeTR(p.lastScanAt, activeLang) }, activeLang))}
             </div>
           </div>
         </div>
@@ -567,7 +580,7 @@ async function handleBackupFile(file) {
     document.getElementById('import-file-name').textContent = file.name;
     document.getElementById('import-date-text').textContent = t(
       'backupCreatedAt',
-      { date: formatDateTimeTR(summary.exportedAt) },
+      { date: formatDateTimeTR(summary.exportedAt, activeLang) },
       activeLang
     );
     const impDl = document.getElementById('imp-stat-dl');
@@ -685,6 +698,11 @@ function populateSettingsForm() {
     langEl.value = s.language || 'auto';
     customSelectSyncers.get('set-language')?.();
   }
+  const themeEl = document.getElementById('set-theme');
+  if (themeEl) {
+    themeEl.value = s.theme || 'auto';
+    customSelectSyncers.get('set-theme')?.();
+  }
   document.getElementById('set-folder').value = s.downloadFolder || 'XVault';
   document.getElementById('set-template').value = s.filenameTemplate || '';
   document.getElementById('set-concurrency').value = s.concurrency ?? 2;
@@ -727,6 +745,9 @@ document.getElementById('set-language')?.addEventListener('change', () => {
   if (currentState) renderState({ ...currentState, settings: { ...currentState.settings, language: document.getElementById('set-language').value } });
   updateTemplatePreview();
 });
+document.getElementById('set-theme')?.addEventListener('change', () => {
+  applyThemeToDocument(document.getElementById('set-theme').value);
+});
 
 document.querySelectorAll('button[data-own-preset]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -741,6 +762,7 @@ document.querySelectorAll('button[data-own-preset]').forEach((btn) => {
 document.getElementById('btn-save-settings').addEventListener('click', async () => {
   const patch = {
     language: document.getElementById('set-language')?.value || 'auto',
+    theme: document.getElementById('set-theme')?.value || 'auto',
     downloadFolder: document.getElementById('set-folder').value.trim() || 'XVault',
     filenameTemplate: document.getElementById('set-template').value.trim(),
     concurrency: Math.max(1, Math.min(5, Number(document.getElementById('set-concurrency').value) || 2)),

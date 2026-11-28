@@ -75,16 +75,18 @@ export class QueueManager {
       }
     }
 
-    // Restore persisted pause flag only if there are actually unfinished items
+    // Restore persisted pause flag, keeping it strictly in sync with actual paused items
     const hasPending = items.some((i) => i.status === 'pending');
     if (!hasPausedOrPending && !hasPending) {
       await this.setPausedFlag(false);
+    } else if (hasPausedOrPending && !hasPending) {
+      // Only paused items remain (e.g. after extension reload/restart mid-download) -> must show Resume!
+      await this.setPausedFlag(true);
     } else if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       const stored = await chrome.storage.local.get('xvault_queue_paused');
       if (typeof stored.xvault_queue_paused === 'boolean') {
         this.isPaused = stored.xvault_queue_paused;
       } else if (hasPausedOrPending) {
-        // After a browser restart or backup restore with paused items, stay paused until user clicks Resume
         this.isPaused = true;
       }
     }
@@ -240,7 +242,8 @@ export class QueueManager {
       });
 
       if (typeof downloadId !== 'number') {
-        throw new Error('İndirme başlatılamadı.');
+        const isTr = resolveLanguage(settings.language) === 'tr';
+        throw new Error(isTr ? 'İndirme başlatılamadı.' : 'Could not start download.');
       }
 
       item.downloadId = downloadId;
@@ -249,8 +252,9 @@ export class QueueManager {
       await putQueueItem(item);
     } catch (err) {
       this.filenamesByUrl.delete(item.url);
+      const isTr = resolveLanguage(settings.language) === 'tr';
       item.status = 'failed';
-      item.error = err?.message || 'İndirme hatası';
+      item.error = err?.message || (isTr ? 'İndirme hatası' : 'Download error');
       item.downloadId = null;
       this.sessionStats.sessionFailed++;
       await putQueueItem(item);
@@ -401,8 +405,10 @@ export class QueueManager {
       if (reason === 'USER_CANCELED') {
         await deleteQueueItem(mediaKey);
       } else {
+        const cfg = await getSettings();
+        const isTr = resolveLanguage(cfg.language) === 'tr';
         item.status = 'failed';
-        item.error = `İndirme kesildi (${reason})`;
+        item.error = isTr ? `İndirme kesildi (${reason})` : `Download interrupted (${reason})`;
         item.downloadId = null;
         this.sessionStats.sessionFailed++;
         await putQueueItem(item);
@@ -750,6 +756,12 @@ export class QueueManager {
 
     // Slice per-category so Kuyruktakiler, Tamamlandı, and Başarısız tabs always have their items even with large batches
     const activeSlice = [...downloadingSlice, ...pendingSlice, ...pausedSlice].slice(0, 150);
+    const qStats = stats.queueStats || {};
+    const onlyPausedRemain =
+      (qStats.paused || 0) > 0 && (qStats.pending || 0) === 0 && (qStats.downloading || 0) === 0;
+    if (onlyPausedRemain && !this.isPaused) {
+      this.isPaused = true;
+    }
 
     return {
       isPaused: this.isPaused,

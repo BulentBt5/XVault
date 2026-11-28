@@ -210,15 +210,35 @@
   };
 
   let hudLangPref = 'auto';
+  let hudThemePref = 'auto';
   function getHudDict() {
     const code = hudLangPref && hudLangPref !== 'auto' ? hudLangPref : getXPageLanguage();
     return HUD_I18N[code] || HUD_I18N.en;
   }
 
-  // Sync language preference from settings on load
+  function isHudLightTheme() {
+    if (hudThemePref === 'light') return true;
+    if (hudThemePref === 'dark') return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) return true;
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  function applyHudTheme() {
+    const light = isHudLightTheme();
+    hudEl?.classList.toggle('is-light', light);
+    edgeTabEl?.classList.toggle('is-light', light);
+  }
+
+  // Sync language & theme preferences from settings on load
   sendMsg('GET_SETTINGS').then((res) => {
-    if (res?.ok && res.data?.language) {
-      hudLangPref = res.data.language;
+    if (res?.ok && res.data) {
+      if (res.data.language) hudLangPref = res.data.language;
+      if (res.data.theme) hudThemePref = res.data.theme;
+      applyHudTheme();
     }
   });
 
@@ -964,6 +984,7 @@
       document.body.appendChild(edgeTabEl);
     }
     const meta = getHudStatusMeta();
+    edgeTabEl.classList.toggle('is-light', isHudLightTheme());
     edgeTabEl.innerHTML = `${HUD_CHEVRON_LEFT_SVG}${meta.dotClass ? `<span class="xvault-hud-dot ${meta.dotClass}"></span>` : ''}`;
   }
 
@@ -999,6 +1020,7 @@
       hudEl.id = 'xvault-bulk-hud';
       document.body.appendChild(hudEl);
     }
+    applyHudTheme();
 
     if (hudTransitionTimer) clearTimeout(hudTransitionTimer);
     ensureEdgeTab();
@@ -1461,7 +1483,7 @@
       container.querySelectorAll(`.xvault-toast[data-group="${group}"]`).forEach((old) => old.remove());
     }
     const el = document.createElement('div');
-    el.className = `xvault-toast is-${kind}`;
+    el.className = `xvault-toast is-${kind}${isHudLightTheme() ? ' is-light' : ''}`;
     if (group) el.dataset.group = group;
     el.textContent = text;
     container.appendChild(el);
@@ -1504,6 +1526,7 @@
     const L = getHudDict();
     const overlay = document.createElement('div');
     overlay.id = 'xvault-nav-guard';
+    if (isHudLightTheme()) overlay.classList.add('is-light');
     overlay.innerHTML = `
       <div class="xvault-guard-card" role="dialog" aria-modal="true">
         <div class="xvault-guard-title">${L.guardTitle}</div>

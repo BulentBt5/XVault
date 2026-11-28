@@ -1,8 +1,9 @@
-import { formatCompactCount } from '../shared/settings.js';
+import { formatCompactCount, applyThemeToDocument } from '../shared/settings.js';
 import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
+applyThemeToDocument('auto');
 
 const elSubtitle = document.getElementById('sp-subtitle');
 const elBulkBanner = document.getElementById('bulk-banner');
@@ -85,6 +86,7 @@ function render(state) {
   currentState = state;
   activeLang = resolveLanguage(state.settings?.language || 'auto');
   applyI18nToDocument(activeLang);
+  applyThemeToDocument(state.settings?.theme || 'auto');
 
   const stats = state.stats || {};
   const q = stats.queueStats || {};
@@ -102,15 +104,24 @@ function render(state) {
   if (elCntCompleted) elCntCompleted.textContent = formatCompactCount(q.completed || 0);
   if (elCntFailed) elCntFailed.textContent = formatCompactCount(q.failed || 0);
 
-  // Pause/Resume, Retry, Clear, and Bulk Start lock states
+  // Pause / Resume / Completed / Ready button states
   const isBusy = remaining > 0 || Boolean(state.bulkScanState?.active);
+  const hasCompleted = (q.completed || 0) > 0;
   btnPauseResume.disabled = !isBusy;
-  if (state.isPaused) {
+  if (!isBusy) {
+    if (hasCompleted) {
+      btnPauseResume.className = 'btn btn-success btn-sm';
+      btnPauseResume.innerHTML = `<span class="icon icon-check icon-sm"></span> <span>${t('statusCompleted', {}, activeLang)}</span>`;
+    } else {
+      btnPauseResume.className = 'btn btn-secondary btn-sm';
+      btnPauseResume.innerHTML = `<span class="icon icon-check icon-sm"></span> <span>${t('statusReady', {}, activeLang)}</span>`;
+    }
+  } else if (state.isPaused) {
     btnPauseResume.className = 'btn btn-primary btn-sm';
-    btnPauseResume.innerHTML = `<span class="icon icon-play icon-sm"></span> ${t('btnResume', {}, activeLang)}`;
+    btnPauseResume.innerHTML = `<span class="icon icon-play icon-sm"></span> <span>${t('btnResume', {}, activeLang)}</span>`;
   } else {
     btnPauseResume.className = 'btn btn-warn btn-sm';
-    btnPauseResume.innerHTML = `<span class="icon icon-pause icon-sm"></span> ${t('btnPause', {}, activeLang)}`;
+    btnPauseResume.innerHTML = `<span class="icon icon-pause icon-sm"></span> <span>${t('btnPause', {}, activeLang)}</span>`;
   }
 
   btnRetryFailed.disabled = (q.failed || 0) === 0;

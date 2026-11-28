@@ -16,6 +16,7 @@ import {
   deleteProfileCheckpoint
 } from '../shared/db.js';
 import { getSettings, saveSettings } from '../shared/settings.js';
+import { resolveLanguage } from '../shared/i18n.js';
 import {
   createBackupPayload,
   restoreBackupPayload,
@@ -238,50 +239,12 @@ async function handleMessage(message, sender) {
       return { ok: true };
     }
 
-    case 'TRIGGER_BULK_ON_ACTIVE_TAB': {
-      const isXUrl = (url) => /^https:\/\/(x|twitter)\.com\//i.test(url || '');
-      let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-
-      // Fallback: find an open X/Twitter tab in the current window or any window
-      if (!tab?.id || !isXUrl(tab.url)) {
-        const winXTabs = await chrome.tabs.query({
-          url: ['https://x.com/*', 'https://twitter.com/*'],
-          lastFocusedWindow: true
-        });
-        tab = winXTabs[0];
-      }
-      if (!tab?.id) {
-        const allXTabs = await chrome.tabs.query({
-          url: ['https://x.com/*', 'https://twitter.com/*']
-        });
-        tab = allXTabs[0];
-      }
-      if (!tab?.id) {
-        return { __xvaultUserError: 'Lütfen önce bir Twitter/X profil sayfası açın.' };
-      }
-
-      // Focus the target X tab if it wasn't active
-      if (!tab.active) {
-        await chrome.tabs.update(tab.id, { active: true });
-      }
-
-      try {
-        await chrome.tabs.sendMessage(tab.id, {
-          type: 'OPEN_BULK_PANEL',
-          payload: payload || {}
-        });
-      } catch {
-        return {
-          __xvaultUserError: 'X sayfası eklenti güncellemesinden sonra yenilenmemiş. Lütfen X sekmesini yenileyip tekrar deneyin.'
-        };
-      }
-      return { tabId: tab.id };
-    }
-
     case 'CONTROL_BULK_SCAN': {
+      const settings = await getSettings();
+      const isTr = resolveLanguage(settings.language) === 'tr';
       const tabId = queueManager.bulkScanState.tabId;
       if (!tabId) {
-        return { __xvaultUserError: 'Aktif profil taraması bulunamadı.' };
+        return { __xvaultUserError: isTr ? 'Aktif profil taraması bulunamadı.' : 'No active profile scan found.' };
       }
       const actionMap = {
         pause: 'BULK_SCAN_PAUSE',
@@ -290,13 +253,17 @@ async function handleMessage(message, sender) {
       };
       const msgType = actionMap[payload?.action];
       if (!msgType) {
-        return { __xvaultUserError: 'Geçersiz tarama komutu.' };
+        return { __xvaultUserError: isTr ? 'Geçersiz tarama komutu.' : 'Invalid scan command.' };
       }
       try {
         await chrome.tabs.sendMessage(tabId, { type: msgType });
       } catch {
         queueManager.updateBulkScanState({ active: false, paused: false, tabId: null });
-        return { __xvaultUserError: 'Taranan X sekmesi kapatılmış veya yenilenmiş.' };
+        return {
+          __xvaultUserError: isTr
+            ? 'Taranan X sekmesi kapatılmış veya yenilenmiş.'
+            : 'The scanned X tab was closed or refreshed.'
+        };
       }
       return { sent: msgType };
     }

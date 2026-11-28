@@ -100,6 +100,9 @@
     .backup-reminder.is-visible {
       display: flex;
     }
+    :root[data-theme="light"] .kpi-val.c-green { color: #059669; }
+    :root[data-theme="light"] .kpi-val.c-blue { color: #0284c7; }
+    :root[data-theme="light"] .backup-reminder { color: #b45309; }
   </style>
 </head>
 <body>
@@ -164,8 +167,8 @@
   </div>
 
   <div class="nav-grid">
-    <button class="btn btn-secondary btn-sm" id="btn-open-sidepanel" data-i18n-title="tipOpenSidePanel"><span class="icon icon-panel-right icon-sm"></span> <span data-i18n="btnSidePanel">Side Panel</span></button>
     <button class="btn btn-secondary btn-sm" id="btn-open-dashboard" data-i18n-title="tipOpenDashboard"><span class="icon icon-settings icon-sm"></span> <span data-i18n="btnDashboard">Dashboard</span></button>
+    <button class="btn btn-secondary btn-sm" id="btn-open-sidepanel" data-i18n-title="tipOpenSidePanel"><span class="icon icon-panel-right icon-sm"></span> <span data-i18n="btnSidePanel">Side Panel</span></button>
   </div>
 
   <div class="backup-meta">

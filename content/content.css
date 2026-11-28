@@ -832,3 +832,82 @@
   display: flex;
   gap: 8px;
 }
+
+/* ============================================================
+   LIGHT THEME FOR ON-PAGE HUD, EDGE TAB, MODAL & TOASTS
+   ============================================================ */
+#xvault-bulk-hud.is-light {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+#xvault-bulk-hud.is-light .xvault-hud-brand { color: #0f172a; }
+#xvault-bulk-hud.is-light .xvault-hud-user { color: #0284c7; }
+#xvault-bulk-hud.is-light .xvault-hud-close { color: #64748b; }
+#xvault-bulk-hud.is-light .xvault-hud-close:hover { background: rgba(15, 23, 42, 0.06); color: #0f172a; }
+#xvault-bulk-hud.is-light .xvault-hud-label { color: #64748b; }
+#xvault-bulk-hud.is-light .xvault-own-pill {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #475569;
+}
+#xvault-bulk-hud.is-light .xvault-own-pill.is-active {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.4);
+  color: #0284c7;
+}
+#xvault-bulk-hud.is-light .xvault-seg-group {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+#xvault-bulk-hud.is-light .xvault-seg-btn { color: #475569; }
+#xvault-bulk-hud.is-light .xvault-seg-btn.is-active { color: #ffffff; }
+#xvault-bulk-hud.is-light .xvault-chip {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #475569;
+}
+#xvault-bulk-hud.is-light .xvault-chip.is-checked {
+  background: rgba(2, 132, 199, 0.1);
+  border-color: rgba(2, 132, 199, 0.38);
+  color: #0369a1;
+}
+#xvault-bulk-hud.is-light .xvault-stat-box {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+#xvault-bulk-hud.is-light .xvault-stat-val { color: #0f172a; }
+#xvault-bulk-hud.is-light .xvault-stat-val.is-blue { color: #0284c7; }
+#xvault-bulk-hud.is-light .xvault-stat-val.is-amber { color: #d97706; }
+#xvault-bulk-hud.is-light .xvault-stat-lbl { color: #64748b; }
+#xvault-bulk-hud.is-light .xvault-hud-progress-meta { color: #475569; }
+#xvault-bulk-hud.is-light .xvault-hud-progress-track { background: rgba(15, 23, 42, 0.1); }
+#xvault-bulk-hud.is-light .xvault-hud-tip {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.22);
+  color: #334155;
+}
+#xvault-bulk-hud.is-light .xvault-btn-warn { color: #b45309; }
+#xvault-bulk-hud.is-light .xvault-btn-danger { color: #b91c1c; }
+
+#xvault-edge-tab.is-light {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+  box-shadow: -4px 6px 20px rgba(15, 23, 42, 0.14);
+}
+#xvault-nav-guard.is-light .xvault-guard-card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+}
+#xvault-nav-guard.is-light .xvault-guard-title { color: #0f172a; }
+#xvault-nav-guard.is-light .xvault-guard-body { color: #475569; }
+.xvault-toast.is-light {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+}

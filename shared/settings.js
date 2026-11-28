@@ -6,6 +6,7 @@ import { resolveLanguage, getCollectionFoldersForLang, t } from './i18n.js';
 
 export const DEFAULT_SETTINGS = {
   language: 'auto', // 'auto' (browser/system, fallback 'en') | 'en' | 'tr'
+  theme: 'auto', // 'auto' (follow OS/browser theme) | 'dark' | 'light'
   downloadFolder: 'XVault',
   filenameTemplate: '{folder}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',
   ownFilenameTemplate: '{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',
@@ -239,13 +240,14 @@ export function makeMediaKey(tweetId, mediaId, mediaIndex = 0) {
 }
 
 /**
- * Format timestamp for Turkish locale UI
+ * Format timestamp localized by active UI language ('tr-TR' or 'en-US')
  */
-export function formatDateTimeTR(ts) {
+export function formatDateTimeTR(ts, lang = null) {
   if (!ts) return '—';
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('tr-TR', {
+  const locale = resolveLanguage(lang || 'auto') === 'tr' ? 'tr-TR' : 'en-US';
+  return d.toLocaleString(locale, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -285,4 +287,44 @@ export function formatRelativeTimeTR(ts, lang = null) {
   if (diffHr < 24) return t('hoursAgo', { n: diffHr }, lang);
   const diffDay = Math.floor(diffHr / 24);
   return t('daysAgo', { n: diffDay }, lang);
+}
+
+/**
+ * Resolve effective UI theme ('light' | 'dark') from user preference ('auto' | 'light' | 'dark').
+ */
+export function resolveTheme(themePref = 'auto') {
+  if (themePref === 'light' || themePref === 'dark') return themePref;
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
+let _themeMediaBound = false;
+let _lastThemePref = 'auto';
+
+/**
+ * Apply theme to an extension document and listen for OS theme changes when set to 'auto'.
+ */
+export function applyThemeToDocument(themePref = 'auto', root = document) {
+  _lastThemePref = themePref || 'auto';
+  const resolved = resolveTheme(_lastThemePref);
+  if (root?.documentElement) {
+    root.documentElement.dataset.theme = resolved;
+  }
+  if (!_themeMediaBound && typeof window !== 'undefined' && window.matchMedia) {
+    _themeMediaBound = true;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => {
+      if (_lastThemePref === 'auto' && document?.documentElement) {
+        document.documentElement.dataset.theme = mq.matches ? 'light' : 'dark';
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+  }
+  return resolved;
 }

@@ -165,6 +165,7 @@ export async function bulkPutDownloaded(records) {
         thumbnailUrl: r.thumbnailUrl || '',
         filename: r.filename || '',
         tweetDate: r.tweetDate || null,
+        tweetText: r.tweetText || '',
         downloadedAt: Number(r.downloadedAt) || Date.now()
       });
       count++;

@@ -10,6 +10,7 @@ import {
   sanitizeTweetSnippet,
   getMediaExtension,
   formatCompactCount,
+  resolveTheme,
   DEFAULT_SETTINGS
 } from '../shared/settings.js';
 import {
@@ -266,6 +267,9 @@ test('validateBackupPayload accepts valid XVault backups and rejects invalid one
   assert.equal(compareVersions('v2.0.0', '1.9.9'), 1);
   assert.equal(compareVersions('v1.8.0', '1.8.0'), 0);
   assert.equal(compareVersions('1.7.3', '1.8.0'), -1);
+  assert.equal(resolveTheme('light'), 'light');
+  assert.equal(resolveTheme('dark'), 'dark');
+  assert.equal(DEFAULT_SETTINGS.theme, 'auto');
 });
 
 test('extension UI files contain no CSP-violating inline event handlers', () => {

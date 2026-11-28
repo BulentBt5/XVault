@@ -514,6 +514,61 @@
       font-size: 12.5px;
       line-height: 1.6;
     }
+
+    /* Dashboard Light Theme Refinements */
+    :root[data-theme="light"] .nav-item:hover {
+      background: rgba(15, 23, 42, 0.05);
+    }
+    :root[data-theme="light"] .nav-item.is-active {
+      color: #0284c7;
+    }
+    :root[data-theme="light"] .nav-badge {
+      background: rgba(15, 23, 42, 0.08);
+      color: #475569;
+    }
+    :root[data-theme="light"] th {
+      background: rgba(15, 23, 42, 0.03);
+    }
+    :root[data-theme="light"] tr:hover td {
+      background: rgba(15, 23, 42, 0.025);
+    }
+    :root[data-theme="light"] .profile-handle {
+      color: #0284c7;
+    }
+    :root[data-theme="light"] .profile-avatar {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(79, 70, 229, 0.16));
+      color: #0369a1;
+    }
+    :root[data-theme="light"] .code-preview {
+      background: #f8fafc;
+      color: #047857;
+    }
+    :root[data-theme="light"] .toggle-row {
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .toggle-row:hover {
+      border-color: rgba(15, 23, 42, 0.28);
+    }
+    :root[data-theme="light"] .toggle-row input[type="checkbox"] {
+      background: #cbd5e1;
+      border-color: rgba(15, 23, 42, 0.16);
+    }
+    :root[data-theme="light"] .toggle-row input[type="checkbox"]::after {
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .token-pill {
+      background: rgba(2, 132, 199, 0.1);
+      color: #0369a1;
+    }
+    :root[data-theme="light"] .tpl-code {
+      color: #047857;
+    }
+    :root[data-theme="light"] .dropzone {
+      background: rgba(15, 23, 42, 0.015);
+    }
+    :root[data-theme="light"] #ov-total { color: #059669 !important; }
+    :root[data-theme="light"] #ov-queued { color: #0284c7 !important; }
+    :root[data-theme="light"] #ov-skipped { color: #d97706 !important; }
   </style>
 </head>
 <body>
@@ -1074,7 +1129,62 @@
         <div data-lang-only="en">
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.8.6</span>
+              <span class="pill pill-running">v1.9.1</span>
+              <span>Paused Queue State Sync Fix After Reload/Restart</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Fixed a state desync where an item paused by an extension reload/browser restart left the top button showing <strong>Pause</strong> instead of <strong>Resume</strong>. The button now immediately shows <strong>Resume</strong> whenever paused items remain.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.0</span>
+              <span>Light Theme & System Theme Auto-Detection Across All Surfaces</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added a crisp, high-contrast <strong>Light Theme</strong> alongside Dark Theme across Dashboard, Popup, Side Panel, and the X page Bulk Download HUD.</li>
+              <li>Added <strong>Appearance Theme</strong> selector in Settings (<em>Auto · Dark · Light</em>); defaults to <strong>Auto</strong> so XVault automatically follows your OS/browser theme live.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.10</span>
+              <span>Code Health Polish: Backup Field Preservation, Locale Dates & Error Localization</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Preserved <code>tweetText</code> during JSON backup restore in <code>bulkPutDownloaded()</code>, localized background error messages & date formatting by active language, and removed unused legacy Service Worker code.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.9</span>
+              <span>Popup Navigation Button Order Polish</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Swapped <strong>Dashboard</strong> (left) and <strong>Side Panel</strong> (right) buttons in the Popup for better spatial alignment with Chrome's right-hand Side Panel.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.8</span>
+              <span>Larger Number Stepper Chevron Icons</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Increased number input up/down chevron icons to <code>15×15px</code> inside the unified <code>30px</code> inputs for crisper visibility and easier clicking.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.7</span>
+              <span>Context-Aware Queue Control Button (Pause / Resume / Completed / Ready)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Updated the Pause/Resume button across Dashboard, Side Panel, and Popup to clearly display <strong>Completed</strong> (emerald) when all queued items are finished, <strong>Ready</strong> when empty, <strong>Pause</strong> while active, and <strong>Resume</strong> when paused with remaining items.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.8.6</span>
               <span>Unified 30px Control Heights, Animated Toggle Switches & Button Icon Alignment</span>
             </div>
             <ul class="changelog-list">
@@ -1226,7 +1336,62 @@
         <div data-lang-only="tr">
         <div class="changelog-item">
           <div class="changelog-ver">
-            <span class="pill pill-running">v1.8.6</span>
+            <span class="pill pill-running">v1.9.1</span>
+            <span>Yenileme/Yeniden Başlatma Sonrası "Duraklatıldı / Devam Et" Senkronizasyon Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>İndirme ortasında eklenti yenilendiğinde veya tarayıcı yeniden başlatıldığında <em>Duraklatıldı</em> durumuna geçen öğeler varken üst butonun <strong>Devam Et</strong> yerine <strong>Duraklat</strong> görünmesine yol açan durum uyumsuzluğu giderildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.0</span>
+            <span>Aydınlık Tema & Otomatik Sistem Teması Desteği</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli, Popup, Yan Panel ve X sayfasındaki yüzen Toplu İndirme kartı dahil tüm yüzeyler için yüksek kontrastlı <strong>Aydınlık Tema</strong> eklendi.</li>
+            <li>Ayarlar'a <strong>Görünüm Teması</strong> seçici (<em>Otomatik · Koyu · Aydınlık</em>) eklendi; varsayılan <strong>Otomatik</strong> modunda sistem/tarayıcı temanızı canlı takip eder.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.10</span>
+            <span>Kod Sağlığı İyileştirmeleri: Yedek Veri Bütünlüğü, Yerel Tarih & Hata Çevirileri</span>
+          </div>
+          <ul class="changelog-list">
+            <li>JSON yedek geri yüklemede <code>tweetText</code> alanının korunması sağlandı, arka plan hata mesajları ve tarih formatları aktif dile bağlandı, kullanılmayan eski servis çalışanı kodu temizlendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.9</span>
+            <span>Popup Alt Buton Sıralama İyileştirmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Popup içindeki <strong>Yönetim Paneli</strong> (sol) ve <strong>Yan Panel</strong> (sağ) butonlarının yeri değiştirilerek Chrome'un sağ yan panel konumuna uyumlu hale getirildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.8</span>
+            <span>Sayı Kutusu Chevron İkon Boyut İyileştirmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li><code>30px</code> sayı kutularındaki yukarı/aşağı chevron okları daha net ve kolay tıklanabilir olması için <code>15×15px</code> boyutuna büyütüldü.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.7</span>
+            <span>Duruma Duyarlı Kuyruk Butonu (Duraklat / Devam Et / Tamamlandı / Hazır)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli, Yan Panel ve Popup'taki Duraklat butonu artık kuyruk bittiğinde yeşil <strong>Tamamlandı</strong>, kuyruk boşken <strong>Hazır</strong>, indirme sürerken <strong>Duraklat</strong>, duraklatıldığında ise sırada bekleyen öğeler olduğunu net gösteren <strong>Devam Et</strong> durumuna geçer.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.8.6</span>
             <span>Tek Tip 30px Kontrol Yüksekliği, Animasyonlu Toggle Anahtarlar & Buton İkon Hizalama</span>
           </div>
           <ul class="changelog-list">
@@ -1795,7 +1960,7 @@
 
       <div class="card">
         <div class="form-grid">
-          <div class="field field-full">
+          <div class="field">
             <label for="set-language" data-i18n="setLanguageLabel">Interface & Folder Language</label>
             <select class="select" id="set-language">
               <option value="auto" data-i18n="setLanguageAuto">Auto (Browser Language)</option>
@@ -1803,6 +1968,16 @@
               <option value="tr">Türkçe</option>
             </select>
             <div class="field-hint" data-i18n="setLanguageHint">Defaults to English if your browser language is not yet supported. Collection folders also adapt automatically.</div>
+          </div>
+
+          <div class="field">
+            <label for="set-theme" data-i18n="setThemeLabel">Appearance Theme</label>
+            <select class="select" id="set-theme">
+              <option value="auto" data-i18n="setThemeAuto">Auto (System Theme)</option>
+              <option value="dark" data-i18n="setThemeDark">Dark Theme</option>
+              <option value="light" data-i18n="setThemeLight">Light Theme</option>
+            </select>
+            <div class="field-hint" data-i18n="setThemeHint">Automatically follows your Windows / Chrome theme when set to Auto.</div>
           </div>
 
           <div class="field">
