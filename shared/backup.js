@@ -52,6 +52,7 @@ export async function createBackupPayload({ includeQueue = true, includeSettings
     app: BACKUP_APP_ID,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     extensionVersion,
+    browser: detectBrowserSlug() || 'unknown',
     exportedAt,
     stats: {
       downloadedCount: downloadedMedia.length,
@@ -164,9 +165,40 @@ export async function restoreBackupPayload(
 }
 
 /**
- * Return the universal single-file database backup filename.
- * Both automatic and manual backups overwrite this single file inside XVault/_Backups/.
+ * Detect current Chromium browser slug ('edge' | 'opera' | 'vivaldi' | 'brave' | 'chrome' | '')
+ * so Chrome and Edge on the same PC never overwrite each other's single live backup file.
  */
-export function generateBackupFilename() {
-  return BACKUP_FILENAME;
+export function detectBrowserSlug(uaOverride = null, brandsOverride = null) {
+  try {
+    const brands =
+      brandsOverride ??
+      (typeof navigator !== 'undefined' && Array.isArray(navigator.userAgentData?.brands)
+        ? navigator.userAgentData.brands.map((b) => String(b.brand || '').toLowerCase())
+        : []);
+    const ua = String(
+      uaOverride ?? (typeof navigator !== 'undefined' ? navigator.userAgent || '' : '')
+    );
+
+    if (brands.some((b) => b.includes('edge')) || /\bEdg\//i.test(ua)) return 'edge';
+    if (brands.some((b) => b.includes('opera')) || /\bOPR\//i.test(ua)) return 'opera';
+    if (brands.some((b) => b.includes('vivaldi')) || /\bVivaldi\//i.test(ua)) return 'vivaldi';
+    if (brands.some((b) => b.includes('brave')) || (typeof navigator !== 'undefined' && navigator.brave)) {
+      return 'brave';
+    }
+    if (brands.some((b) => b.includes('chrome') || b.includes('chromium')) || /\bChrome\//i.test(ua)) {
+      return 'chrome';
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+/**
+ * Return the per-browser single-file database backup filename.
+ * e.g. 'xvault-database-chrome.json', 'xvault-database-edge.json', or 'xvault-database.json'.
+ */
+export function generateBackupFilename(browserOverride = null) {
+  const slug = browserOverride !== null ? String(browserOverride).toLowerCase().trim() : detectBrowserSlug();
+  return slug ? `xvault-database-${slug}.json` : BACKUP_FILENAME;
 }

@@ -22,6 +22,7 @@ import {
 import {
   validateBackupPayload,
   generateBackupFilename,
+  detectBrowserSlug,
   BACKUP_APP_ID,
   BACKUP_SCHEMA_VERSION
 } from '../shared/backup.js';
@@ -260,8 +261,12 @@ test('validateBackupPayload accepts valid XVault backups and rejects invalid one
     /downloadedMedia/
   );
 
-  const fn = generateBackupFilename();
-  assert.equal(fn, 'xvault-database.json');
+  assert.equal(generateBackupFilename(''), 'xvault-database.json');
+  assert.equal(generateBackupFilename('chrome'), 'xvault-database-chrome.json');
+  assert.equal(generateBackupFilename('edge'), 'xvault-database-edge.json');
+  assert.equal(detectBrowserSlug('Mozilla/5.0 Chrome/131.0.0.0 Edg/131.0.0.0', []), 'edge');
+  assert.equal(detectBrowserSlug('Mozilla/5.0 Chrome/131.0.0.0 OPR/116.0.0.0', []), 'opera');
+  assert.equal(detectBrowserSlug('Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36', []), 'chrome');
 
   assert.equal(compareVersions('1.8.0', '1.7.4'), 1);
   assert.equal(compareVersions('v2.0.0', '1.9.9'), 1);

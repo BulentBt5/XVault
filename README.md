@@ -22,6 +22,22 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 
 ---
 
+## Screenshots
+
+### Bulk Download HUD, Toolbar Popup & Live Side Panel Queue
+![XVault Bulk Download HUD, Popup & Side Panel](docs/screenshots/02-bulk-hud-popup-sidepanel.png)
+
+### Dashboard Overview (Dark Theme)
+![XVault Dashboard Overview](docs/screenshots/01-dashboard-overview.png)
+
+### Tracked Profiles & Deduplication History
+![XVault Tracked Profiles](docs/screenshots/03-tracked-profiles.png)
+
+### Settings & Appearance (Light Theme)
+![XVault Settings Light Theme](docs/screenshots/04-settings-light-theme.png)
+
+---
+
 ## Installation (Manual / GitHub Release)
 
 1. Go to the [**Releases**](https://github.com/BulentBt5/XVault/releases/latest) page and download the latest `XVault-v*.zip` archive.

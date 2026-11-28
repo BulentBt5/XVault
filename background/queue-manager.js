@@ -497,7 +497,7 @@ export class QueueManager {
             downloadsAtLastBackup: totalDownloaded
           });
 
-          await this.downloadJsonBackup(backup, settings);
+          const saved = await this.downloadJsonBackup(backup, settings);
 
           if (settings.showNotifications && !batchJustFinished && chrome.notifications?.create) {
             const lang = resolveLanguage(settings.language);
@@ -507,8 +507,8 @@ export class QueueManager {
               title: lang === 'tr' ? 'XVault — Veritabanı Yedeği Güncellendi' : 'XVault — Database Backup Updated',
               message:
                 lang === 'tr'
-                  ? `${totalDownloaded} indirme kaydı XVault/_Backups/xvault-database.json dosyasına güncellendi.`
-                  : `${totalDownloaded} download records synced to XVault/_Backups/xvault-database.json.`
+                  ? `${totalDownloaded} indirme kaydı ${saved.filename} dosyasına güncellendi.`
+                  : `${totalDownloaded} download records synced to ${saved.filename}.`
             });
           }
         } finally {
