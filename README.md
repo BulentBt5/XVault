@@ -5,6 +5,7 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-38bdf8?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-English%20%7C%20T%C3%BCrk%C3%A7e-10b981?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPLv3-818cf8?style=flat-square)
+[![Downloads](https://img.shields.io/github/downloads/BulentBt5/XVault/total?style=flat-square&color=f59e0b&label=Downloads)](https://github.com/BulentBt5/XVault/releases)
 
 ---
 
