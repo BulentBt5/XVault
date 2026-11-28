@@ -10,15 +10,14 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 
 ## Features
 
-- **Original-Quality Media:** Automatically downloads photos at `name=orig` resolution and selects the highest-bitrate MP4 stream for videos and GIFs.
-- **Fast GraphQL API & Hybrid Bulk Engine:** Paginates full profiles, **Bookmarks** (`/i/history`, `/i/bookmarks`), and **Likes** (`/i/history/likes`, `/<user>/likes`) in the background without scrolling — keeps running seamlessly even when switching tabs or minimizing Chrome.
-- **Only New vs. Full Profile Modes:** Stop automatically when reaching previously downloaded posts, or scan an entire profile while skipping duplicates.
-- **Smart Own-Profile Organization:** Automatically organizes your own Bookmarks, Likes, and Posts under your handle (`Downloads/XVault/<your_handle>/Bookmarks/<author>/...`) with automatic folder naming based on your active X or extension language (`Bookmarks / Likes / Posts` or `Yer_Isaretleri / Begeniler / Gonderiler`).
-- **Persistent Pause / Resume Queue & Deduplication DB:** Built on IndexedDB (`XVaultDB`) with index-optimized O(1)/O(log N) queries engineered for 20,000+ media archives.
-- **Single-File Live JSON Database Backup:** Automatic and manual backups overwrite a single always-current file (`Downloads/XVault/_Backups/xvault-database.json`) so you can restore your entire history, profiles, settings, and paused queue after a PC reset or browser reinstall.
-- **Side Panel, Dashboard & Navigation Guard:** Track live queue progress, open downloaded files directly in Explorer (*Show in Folder*), customize filename templates with live preview (`{folder}`, `{owner}`, `{collection}`, `{username}`, `{date}`, `{tweetId}`, `{index}`, `{type}`, `{text}`, `{ext}`), and stay protected against accidental tab navigation during active scans.
-- **Multi-Language Support:** English (default) & Turkish, with automatic browser language detection and extensible i18n architecture.
-- **Built-In GitHub Update Checker:** Automatically checks GitHub Releases every 12 hours (with a startup-friendly 7-minute delay) and notifies you inside the extension when a new release is available.
+- **Highest Quality Downloads:** Saves photos in original full resolution and videos/GIFs in the best available MP4 quality with a single click.
+- **Bulk Download Profiles, Bookmarks & Likes:** Download an entire profile, your saved Bookmarks, or your Likes in the background — even while you switch tabs or minimize your browser.
+- **No Duplicates:** Remembers everything you have already downloaded and automatically skips duplicates. Choose **Only New** to grab just the latest posts, or **Full Profile** to archive everything.
+- **Clean Automatic Folders:** Organizes downloads neatly by username, and keeps your own **Bookmarks**, **Likes**, and **Posts** sorted in their own subfolders.
+- **Pause & Resume Anytime:** Pause large downloads whenever you want and pick up right where you left off — even after closing your browser.
+- **Easy Backup & Restore:** Automatically keeps a single backup file of your download history, queue, and settings so you can restore everything after a PC reset or on a new computer.
+- **Live Side Panel & Dashboard:** Monitor active downloads in real time, open finished files directly in your file explorer, customize file naming templates, and stay protected against accidentally leaving a page mid-scan.
+- **Automatic Language & Update Alerts:** Adapts to your browser language automatically and notifies you inside the extension whenever a new version is released.
 
 ---
 
