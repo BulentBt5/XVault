@@ -275,6 +275,7 @@ export const MESSAGES = {
     updCheckErr: 'Update check failed.',
     whatsNewTitle: 'Updated to v{v}!',
     whatsNewBtn: 'See What\'s New',
+    supportBtn: 'Support XVault',
 
     // Content HUD
     hudTitle: 'XVault Bulk Download',
@@ -550,6 +551,7 @@ export const MESSAGES = {
     updCheckErr: 'Güncelleme kontrolü başarısız oldu.',
     whatsNewTitle: 'v{v} sürümüne güncellendi!',
     whatsNewBtn: 'Yenilikleri Gör',
+    supportBtn: 'XVault\'a Destek Ol',
 
     // Content HUD
     hudTitle: 'XVault Toplu İndirme',

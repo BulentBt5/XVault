@@ -52,6 +52,19 @@ node --test tests/core.test.mjs
 
 ---
 
+## Support the Project
+
+XVault is free and open-source. If it saves you time and you would like to support ongoing development, you can contribute through:
+
+- **Buy Me a Coffee:** [buymeacoffee.com/bulentbengi](https://buymeacoffee.com/bulentbengi)
+- **PayPal:** *(Coming soon)*
+- **Patreon:** *(Coming soon)*
+- **Gumroad / Lemon Squeezy:** *(Coming soon)*
+- **Kreosus / Shopier (TR):** *(Coming soon)*
+- **Crypto (USDT / BTC):** *(Coming soon)*
+
+---
+
 ## Disclaimer
 
 XVault is an independent, local-first browser extension and is not affiliated with or endorsed by X Corp. All media processing, deduplication, and backups happen strictly locally in your browser. Please respect content creators' rights and platform terms of service.
