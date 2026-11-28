@@ -72,6 +72,7 @@
   let hudEl = null;
   let edgeTabEl = null;
   let hudTransitionTimer = null;
+  let contextInvalidated = false;
 
   /**
    * Detect X's active account/page language from <html lang="..."> (e.g. 'en', 'tr').
@@ -146,7 +147,9 @@
       hidePanel: 'Hide panel to screen edge',
       bulkBtnTip: 'Open XVault Bulk Download panel for this page',
       modeNewTip: 'Stop automatically when previously downloaded media is reached',
-      modeAllTip: 'Scan the entire profile to the end while skipping duplicates'
+      modeAllTip: 'Scan the entire profile to the end while skipping duplicates',
+      contextLostToast: 'XVault was updated — please refresh this X tab (F5) to continue.',
+      refreshPageBtn: 'Refresh Page (F5)'
     },
     tr: {
       title: 'XVault Toplu İndirme',
@@ -205,7 +208,9 @@
       hidePanel: 'Paneli ekran kenarına gizle',
       bulkBtnTip: 'Bu sayfa için XVault Toplu İndirme panelini aç',
       modeNewTip: 'Daha önce indirilen içeriklere ulaşınca taramayı otomatik durdurur',
-      modeAllTip: 'Tekrarları atlayarak profilin sonuna kadar tarar'
+      modeAllTip: 'Tekrarları atlayarak profilin sonuna kadar tarar',
+      contextLostToast: 'XVault güncellendi — devam etmek için lütfen bu X sayfasını yenileyin (F5).',
+      refreshPageBtn: 'Sayfayı Yenile (F5)'
     }
   };
 
@@ -274,22 +279,71 @@
   }
 
   // ============================================================
-  // SAFE RUNTIME MESSAGING
+  // SAFE RUNTIME MESSAGING (with Extension Reload Detection)
   // ============================================================
+  function markContextInvalidated() {
+    const firstTime = !contextInvalidated;
+    contextInvalidated = true;
+    if (firstTime) {
+      showToast(getHudDict().contextLostToast, 'warn', 'context-lost');
+    }
+    if (hudEl) {
+      renderHudActionButtons();
+    }
+  }
+
   function sendMsg(type, payload = {}) {
     return new Promise((resolve) => {
+      if (contextInvalidated || typeof chrome === 'undefined' || !chrome.runtime?.id) {
+        markContextInvalidated();
+        resolve({ ok: false, invalidated: true });
+        return;
+      }
       try {
         chrome.runtime.sendMessage({ type, payload }, (res) => {
           if (chrome.runtime.lastError) {
-            resolve({ ok: false, error: chrome.runtime.lastError.message });
+            const msg = chrome.runtime.lastError.message || '';
+            if (/context invalidated/i.test(msg)) {
+              markContextInvalidated();
+              resolve({ ok: false, invalidated: true, error: msg });
+            } else {
+              resolve({ ok: false, error: msg });
+            }
           } else {
             resolve(res || { ok: false });
           }
         });
       } catch (err) {
-        resolve({ ok: false, error: err?.message });
+        const msg = err?.message || '';
+        if (/context invalidated/i.test(msg)) {
+          markContextInvalidated();
+          resolve({ ok: false, invalidated: true, error: msg });
+        } else {
+          resolve({ ok: false, error: msg });
+        }
       }
     });
+  }
+
+  async function syncQueueStatusFromBackground() {
+    const res = await sendMsg('GET_STATE');
+    if (res?.ok && res.data) {
+      const s = res.data;
+      if (s.settings?.language) hudLangPref = s.settings.language;
+      if (s.settings?.theme) hudThemePref = s.settings.theme;
+      applyHudTheme();
+      const q = s.stats?.queueStats || {};
+      const remaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
+      const completed = q.completed || 0;
+      queueStatus = {
+        remaining,
+        downloading: q.downloading || 0,
+        completed,
+        total: remaining + completed + (q.failed || 0),
+        isPaused: Boolean(s.isPaused)
+      };
+      updateHudStatusUI();
+    }
   }
 
   async function refreshDownloadedSets() {
@@ -848,6 +902,16 @@
     if (!container) return;
     const L = getHudDict();
 
+    if (contextInvalidated) {
+      container.innerHTML = `
+        <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-reload-tab">${HUD_REFRESH_SVG}<span>${L.refreshPageBtn}</span></button>
+      `;
+      container.querySelector('#xvault-reload-tab')?.addEventListener('click', () => {
+        window.location.reload();
+      });
+      return;
+    }
+
     if (bulk.active) {
       // Scanning (and possibly downloading in parallel)
       container.innerHTML = `
@@ -1027,6 +1091,8 @@
     const wasEdgeVisible = edgeTabEl.classList.contains('is-visible');
     edgeTabEl.classList.remove('is-visible');
     renderBulkHud();
+    // Always pull fresh authoritative queue state from Service Worker so HUD matches Popup & Side Panel
+    syncQueueStatusFromBackground();
 
     if (wasEdgeVisible) {
       hudTransitionTimer = setTimeout(() => {

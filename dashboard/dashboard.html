@@ -945,6 +945,19 @@
 
         <div class="guide-card" style="grid-column: 1 / -1;">
           <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-zap"></span></span>
+            <span>Scan Modes: Only New vs. Full Profile</span>
+          </div>
+          <p>
+            <strong>Only New (Update / Catch-Up Mode):</strong> Scans from the newest posts at the top and automatically stops as soon as it sees consecutive already-downloaded items (default threshold: <strong>18</strong>, adjustable in Settings). Best for returning to a previously archived profile days or weeks later to grab <em>only</em> newly posted media in seconds.
+          </p>
+          <p>
+            <strong>Full Profile (Complete Archive / Resume Partial Scan):</strong> Scans the entire profile from top to bottom. Previously downloaded media is <strong>never downloaded twice</strong> — it is rapidly skipped as duplicates so scanning continues straight into older posts. <em>Tip: If you stopped a large profile partway through (e.g. after the first 120 items) and later want the rest of the older posts, switch to <strong>Full Profile</strong> so it skips the first 120 and downloads everything older.</em>
+          </p>
+        </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
             <span class="guide-card-icon"><span class="icon icon-info"></span></span>
             <span>Background Scanning, Fast API Mode & Page Navigation</span>
           </div>
@@ -1005,6 +1018,19 @@
           <p>
             Tüm indirme geçmişi IndexedDB'de tutulur. Format veya bilgisayar değişikliği öncesi <strong>Yedekleme & Geri Yükleme</strong> sekmesinden
             JSON yedeğinizi indirin. Yeni kurulumda bu dosyayı <strong>Birleştir</strong> moduyla yüklediğinizde eski içerikler tekrar indirilmez ve bekleyen kuyruk kaldığı yerden devam eder.
+          </p>
+        </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-zap"></span></span>
+            <span>Tarama Modları: Sadece Yeniler vs. Tüm Profil</span>
+          </div>
+          <p>
+            <strong>Sadece Yeniler (Güncelleme / Takip Modu):</strong> Profili en üstten (en yeni gönderilerden) taramaya başlar ve üst üste belirli sayıda daha önce indirilmiş içeriğe (varsayılan: <strong>18</strong>, Ayarlar'dan değiştirilebilir) ulaştığında otomatik durur. Daha önce tamamen arşivlediğiniz bir profile günler/haftalar sonra dönüp <em>yalnızca son indirmeden bu yana yeni paylaşılanları</em> saniyeler içinde indirmek için idealdir.
+          </p>
+          <p>
+            <strong>Tüm Profil (Tam Arşiv / Yarım Kalanı Tamamlama Modu):</strong> Profilin en başından en sonuna kadar tamamını tarar. Daha önce indirdiğiniz içerikler <strong>kesinlikle tekrar indirilmez</strong>; hızlıca tekrar olarak atlanır ve daha eski gönderilere devam edilir. <em>İpucu: Büyük bir profilde örneğin ilk 120 öğeyi indirip durdurduysanız ve kalan eski içerikleri indirmek istiyorsanız <strong>Tüm Profil</strong> modunu seçin; ilk 120 öğeyi atlayıp 121. öğeden sonuna kadar indirecektir.</em>
           </p>
         </div>
 
@@ -1129,7 +1155,35 @@
         <div data-lang-only="en">
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.9.1</span>
+              <span class="pill pill-running">v1.9.4</span>
+              <span>Content Script Startup Initialization Fix</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Fixed a <code>ReferenceError: Cannot access 'contextInvalidated' before initialization</code> on X page load by hoisting the flag declaration above the initial settings sync.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.3</span>
+              <span>Detailed Scan Modes Guide (Only New vs. Full Profile)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added a dedicated <strong>Scan Modes: Only New vs. Full Profile</strong> section to the Guide explaining incremental catch-up scans vs. completing partially downloaded profiles.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.2</span>
+              <span>Real-Time HUD State Sync & Extension Reload Detection</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Opening the on-page Bulk Download HUD now immediately syncs live queue state from the Service Worker so Popup, Side Panel, Dashboard, and HUD always show identical progress.</li>
+              <li>Added automatic <code>Extension context invalidated</code> detection after extension updates/reloads: displays a clear toast and a one-click <strong>Refresh Page (F5)</strong> button instead of unresponsive controls.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.1</span>
               <span>Paused Queue State Sync Fix After Reload/Restart</span>
             </div>
             <ul class="changelog-list">
@@ -1336,7 +1390,35 @@
         <div data-lang-only="tr">
         <div class="changelog-item">
           <div class="changelog-ver">
-            <span class="pill pill-running">v1.9.1</span>
+            <span class="pill pill-running">v1.9.4</span>
+            <span>Content Script Başlangıç Değişken Sıralama Düzeltmesi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>X sayfası açılırken oluşan <code>Cannot access 'contextInvalidated' before initialization</code> hatası, değişken tanımı ilk ayar senkronizasyonunun üzerine taşınarak giderildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.3</span>
+            <span>Rehber'e Ayrıntılı Tarama Modları (Sadece Yeniler vs. Tüm Profil) Bölümü</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Rehber sekmesine <strong>Sadece Yeniler</strong> ve <strong>Tüm Profil</strong> modlarının farkını ve yarım bırakılan büyük profillerin nasıl tamamlanacağını anlatan ayrıntılı açıklama kartı eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.2</span>
+            <span>Yüzen Kart Canlı Durum Senkronizasyonu & Güncelleme Sonrası Sekme Uyarısı</span>
+          </div>
+          <ul class="changelog-list">
+            <li>X sayfasındaki Toplu İndirme kartı açıldığında arka plandaki güncel kuyruk durumunu anında çeker; Popup, Yan Panel ve sayfa içi kart her zaman birebir aynı ilerlemeyi gösterir.</li>
+            <li>Eklenti güncellendikten/yenilendikten sonra açık kalan X sekmelerindeki kopuk bağlantı (<code>Extension context invalidated</code>) otomatik algılanır ve tepkisiz buton yerine tek tıkla <strong>Sayfayı Yenile (F5)</strong> butonu + uyarı gösterilir.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.1</span>
             <span>Yenileme/Yeniden Başlatma Sonrası "Duraklatıldı / Devam Et" Senkronizasyon Düzeltmesi</span>
           </div>
           <ul class="changelog-list">
