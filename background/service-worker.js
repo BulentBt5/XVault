@@ -39,11 +39,15 @@ chrome.downloads.onChanged.addListener((delta) => {
   queueManager.handleDownloadDelta(delta);
 });
 
-// Enforce exact XVault/<username>/<file> subfolder path at Chrome's authoritative filename stage
+// Enforce exact XVault/<username>/<file> subfolder path ONLY for downloads initiated by XVault itself
 if (chrome.downloads?.onDeterminingFilename) {
   chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
+    // Strictly ignore downloads from other extensions (e.g. IG Downloader Pro) or normal web pages
+    if (!downloadItem || downloadItem.byExtensionId !== chrome.runtime.id) {
+      return;
+    }
     const target = queueManager.resolveDeterminingFilename(downloadItem);
-    if (target && (!downloadItem.byExtensionId || downloadItem.byExtensionId === chrome.runtime.id)) {
+    if (target) {
       suggest({
         filename: typeof target === 'string' ? target : target.filename,
         conflictAction: (typeof target === 'object' && target.conflictAction) || 'uniquify'

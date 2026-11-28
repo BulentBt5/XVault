@@ -891,6 +891,28 @@
 #xvault-bulk-hud.is-light .xvault-btn-warn { color: #b45309; }
 #xvault-bulk-hud.is-light .xvault-btn-danger { color: #b91c1c; }
 
+.xvault-btn-icon {
+  flex: 0 0 36px !important;
+  width: 36px;
+  padding: 0 !important;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+.xvault-btn-icon:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+#xvault-bulk-hud.is-light .xvault-btn-icon {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #475569;
+}
+#xvault-bulk-hud.is-light .xvault-btn-icon:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
 #xvault-edge-tab.is-light {
   background: #ffffff;
   border-color: rgba(15, 23, 42, 0.16);

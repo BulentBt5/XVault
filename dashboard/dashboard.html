@@ -515,6 +515,64 @@
       line-height: 1.6;
     }
 
+    /* Queue Filter Tabs */
+    .q-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0;
+    }
+    .q-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .q-tab:hover { color: var(--text-primary); }
+    .q-tab.is-active {
+      color: #38bdf8;
+      border-bottom-color: #38bdf8;
+    }
+    .q-tab-cnt {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 0 6px 1px;
+      height: 18px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .q-tab.is-active .q-tab-cnt {
+      background: var(--accent-soft);
+      color: #38bdf8;
+    }
+    :root[data-theme="light"] .q-tab.is-active {
+      color: #0284c7;
+      border-bottom-color: #0284c7;
+    }
+    :root[data-theme="light"] .q-tab-cnt {
+      background: rgba(15, 23, 42, 0.08);
+      color: #475569;
+    }
+    :root[data-theme="light"] .q-tab.is-active .q-tab-cnt {
+      background: rgba(2, 132, 199, 0.14);
+      color: #0284c7;
+    }
+
     /* Dashboard Light Theme Refinements */
     :root[data-theme="light"] .nav-item:hover {
       background: rgba(15, 23, 42, 0.05);
@@ -723,6 +781,11 @@
           <button class="btn btn-secondary" id="q-clear-done" data-i18n="qClearDone" data-i18n-title="tipClearDone">Clear Completed</button>
           <button class="btn btn-danger" id="q-clear-all" data-i18n-title="tipClearAllQueue"><span class="icon icon-trash-2"></span> <span data-i18n="qClearAll">Clear All Queue</span></button>
         </div>
+      </div>
+      <div class="q-tabs" id="q-tabs">
+        <button type="button" class="q-tab is-active" data-qtab="active"><span data-i18n="spTabQueued">Queued</span> <span class="q-tab-cnt" id="q-cnt-active">0</span></button>
+        <button type="button" class="q-tab" data-qtab="completed"><span data-i18n="spTabCompleted">Completed</span> <span class="q-tab-cnt" id="q-cnt-completed">0</span></button>
+        <button type="button" class="q-tab" data-qtab="failed"><span data-i18n="spTabFailed">Failed</span> <span class="q-tab-cnt" id="q-cnt-failed">0</span></button>
       </div>
       <div class="table-wrap">
         <table>
@@ -962,7 +1025,7 @@
             <span>Background Scanning, Fast API Mode & Page Navigation</span>
           </div>
           <p>
-            <strong>Fast API & Hybrid Mode (Default):</strong> XVault paginates directly through X's GraphQL stream without scrolling the page. Switching tabs or minimizing the browser will not interrupt scanning or downloads.
+            <strong>Fast API & Hybrid Mode (Default):</strong> XVault paginates directly through X's GraphQL stream without scrolling the page. Switching tabs or minimizing the browser will not interrupt scanning or downloads. If X enforces per-request anti-bot protection or rate limits on an endpoint, <strong>Hybrid Mode</strong> automatically and losslessly switches to page-scroll fallback so your download never fails (duplicates are still skipped).
           </p>
           <p>
             <strong>Scrolling on the same page:</strong> Scrolling up or down on the same page while a scan is active is completely safe; API scan pagination is isolated from manual scrolling and prevents duplicates.
@@ -1040,7 +1103,7 @@
             <span>Arka Planda Çalışma, Hızlı API Modu & Sayfa İçi Gezinme</span>
           </div>
           <p>
-            <strong>Hızlı API & Hibrit Mod (Varsayılan):</strong> Eklenti sayfayı hiç kaydırmadan X'in canlı GraphQL akışıyla arka planda tarama yapar. Başka bir sekmeye geçseniz veya tarayıcıyı simge durumuna alsanız bile hem tarama hem indirmeler kesintisiz devam eder.
+            <strong>Hızlı API & Hibrit Mod (Varsayılan):</strong> Eklenti sayfayı hiç kaydırmadan X'in canlı GraphQL akışıyla arka planda tarama yapar. Başka bir sekmeye geçseniz veya tarayıcıyı simge durumuna alsanız bile hem tarama hem indirmeler kesintisiz devam eder. X bazı uç noktalarda tek kullanımlık bot koruması veya hız sınırı uygularsa <strong>Hibrit Mod</strong> indirmenin kopmaması için otomatik ve kayıpsız şekilde sayfa kaydırma yedeğine geçer (tekrar indirme oluşmaz).
           </p>
           <p>
             <strong>Aynı sayfada yukarı-aşağı kaydırma:</strong> Tarama ve indirme çalışırken aynı sayfa içinde yukarı-aşağı kaydırmanız tamamen güvenlidir; API tarama akışı manuel kaydırmalardan izoledir ve çift indirme oluşmaz.
@@ -1155,7 +1218,43 @@
         <div data-lang-only="en">
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.9.4</span>
+              <span class="pill pill-running">v1.9.8</span>
+              <span>Strict Cross-Extension Download Isolation</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Hardened <code>chrome.downloads.onDeterminingFilename</code> to strictly check <code>downloadItem.byExtensionId === chrome.runtime.id</code> first, ensuring XVault never interferes with downloads or backups initiated by other browser extensions.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.7</span>
+              <span>One-Click "Scroll Back to Top" Button in Bulk Download HUD</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added a compact <strong>Scroll Back to Top (↑)</strong> button next to the main action button in the X page Bulk Download HUD (shown whenever scanning is not actively scrolling).</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.6</span>
+              <span>Dashboard Download Queue Tabs (Queued / Completed / Failed)</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added live-counted <strong>Queued · Completed · Failed</strong> tabs to the Dashboard Download Queue view (defaulting to <strong>Queued</strong>) and fixed ordering so active/pending items are never buried under completed ones.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.5</span>
+              <span>Hybrid Scroll Fallback Explanation Added to Guide</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Updated the Guide (EN & TR) to clearly explain why <strong>Hybrid Mode</strong> automatically switches to lossless page scrolling when X enforces endpoint bot protection or rate limits.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.4</span>
               <span>Content Script Startup Initialization Fix</span>
             </div>
             <ul class="changelog-list">
@@ -1390,7 +1489,43 @@
         <div data-lang-only="tr">
         <div class="changelog-item">
           <div class="changelog-ver">
-            <span class="pill pill-running">v1.9.4</span>
+            <span class="pill pill-running">v1.9.8</span>
+            <span>Diğer Eklentilerle Tam İndirme İzolasyonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li><code>chrome.downloads.onDeterminingFilename</code> dinleyicisi artık en başta kesin olarak <code>downloadItem.byExtensionId === chrome.runtime.id</code> kontrolü yapar; başka eklentilerin veya web sayfalarının indirmelerine/yedeklerine asla müdahale etmez.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.7</span>
+            <span>Toplu İndirme Kartına "Sayfa Başına Kaydır (↑)" Butonu</span>
+          </div>
+          <ul class="changelog-list">
+            <li>X sayfasındaki Toplu İndirme kartının alt aksiyon çubuğuna, tarama bittiğinde veya boştayken tek tıkla sayfanın en başına dönen kompakt <strong>Sayfa Başına Kaydır (↑)</strong> butonu eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.6</span>
+            <span>Yönetim Paneli İndirme Kuyruğu Sekmeleri (Kuyruktakiler / Tamamlandı / Başarısız)</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Yönetim Paneli'ndeki <strong>İndirme Kuyruğu</strong> ekranına Yan Panel ile tutarlı canlı sayaçlı <strong>Kuyruktakiler · Tamamlandı · Başarısız</strong> sekmeleri eklendi (varsayılan: <strong>Kuyruktakiler</strong>); tamamlananların aktif indirmelerin üstüne çıkması tamamen giderildi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.5</span>
+            <span>Rehber'e Hibrit Kaydırma Yedeği Açıklaması Eklendi</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Rehber sekmesine (EN & TR) X'in bot koruması veya hız sınırı uyguladığı durumlarda <strong>Hibrit Mod</strong>'un neden kayıpsız sayfa kaydırma yedeğine geçtiği açıklandı.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.4</span>
             <span>Content Script Başlangıç Değişken Sıralama Düzeltmesi</span>
           </div>
           <ul class="changelog-list">

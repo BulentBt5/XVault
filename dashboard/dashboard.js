@@ -13,6 +13,7 @@ applyI18nToDocument(activeLang);
 applyThemeToDocument('auto');
 
 let currentState = null;
+let activeQueueTab = 'active';
 let historyCache = [];
 let profilesCache = [];
 let pendingImportData = null;
@@ -302,19 +303,45 @@ function renderState(state) {
     })
     .join('');
 
+  // Queue filter tab counters
+  setCompact('q-cnt-active', remaining);
+  setCompact('q-cnt-completed', q.completed || 0);
+  setCompact('q-cnt-failed', q.failed || 0);
+
   // Queue Table
   renderQueueTable(state.queueItems || []);
 }
 
 function renderQueueTable(items) {
   const tbody = document.getElementById('queue-tbody');
-  const ordered = items.slice().reverse();
-  if (ordered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-state-title">${escapeHtml(t('qEmptyTitle', {}, activeLang))}</div><div>${escapeHtml(t('qEmptyDesc', {}, activeLang))}</div></div></td></tr>`;
+  let filtered = [];
+  if (activeQueueTab === 'active') {
+    const rank = { downloading: 0, pending: 1, paused: 2 };
+    filtered = items
+      .filter((i) => ['downloading', 'pending', 'paused'].includes(i.status))
+      .slice()
+      .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
+  } else if (activeQueueTab === 'completed') {
+    filtered = items
+      .filter((i) => i.status === 'completed')
+      .slice()
+      .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+  } else if (activeQueueTab === 'failed') {
+    filtered = items.filter((i) => i.status === 'failed').slice().reverse();
+  }
+
+  if (filtered.length === 0) {
+    const emptyMap = {
+      active: [t('spEmptyQueuedTitle', {}, activeLang), t('spEmptyQueuedDesc', {}, activeLang)],
+      completed: [t('spEmptyCompletedTitle', {}, activeLang), t('spEmptyCompletedDesc', {}, activeLang)],
+      failed: [t('spEmptyFailedTitle', {}, activeLang), t('spEmptyFailedDesc', {}, activeLang)]
+    };
+    const [emptyTitle, emptyDesc] = emptyMap[activeQueueTab] || [t('qEmptyTitle', {}, activeLang), t('qEmptyDesc', {}, activeLang)];
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-state-title">${escapeHtml(emptyTitle)}</div><div>${escapeHtml(emptyDesc)}</div></div></td></tr>`;
     return;
   }
 
-  tbody.innerHTML = ordered
+  tbody.innerHTML = filtered
     .map(
       (item) => `
       <tr data-key="${escapeHtml(item.mediaKey)}" data-dl-id="${item.downloadId ? escapeHtml(String(item.downloadId)) : ''}">
@@ -335,6 +362,15 @@ function renderQueueTable(items) {
     )
     .join('');
 }
+
+document.querySelectorAll('#q-tabs .q-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('#q-tabs .q-tab').forEach((el) => el.classList.remove('is-active'));
+    tab.classList.add('is-active');
+    activeQueueTab = tab.dataset.qtab || 'active';
+    renderQueueTable(currentState?.queueItems || []);
+  });
+});
 
 document.getElementById('queue-tbody').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-qact]');

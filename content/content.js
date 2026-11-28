@@ -149,7 +149,8 @@
       modeNewTip: 'Stop automatically when previously downloaded media is reached',
       modeAllTip: 'Scan the entire profile to the end while skipping duplicates',
       contextLostToast: 'XVault was updated — please refresh this X tab (F5) to continue.',
-      refreshPageBtn: 'Refresh Page (F5)'
+      refreshPageBtn: 'Refresh Page (F5)',
+      scrollTopTip: 'Scroll back to top of page'
     },
     tr: {
       title: 'XVault Toplu İndirme',
@@ -210,7 +211,8 @@
       modeNewTip: 'Daha önce indirilen içeriklere ulaşınca taramayı otomatik durdurur',
       modeAllTip: 'Tekrarları atlayarak profilin sonuna kadar tarar',
       contextLostToast: 'XVault güncellendi — devam etmek için lütfen bu X sayfasını yenileyin (F5).',
-      refreshPageBtn: 'Sayfayı Yenile (F5)'
+      refreshPageBtn: 'Sayfayı Yenile (F5)',
+      scrollTopTip: 'Sayfa başına kaydır'
     }
   };
 
@@ -641,6 +643,7 @@
   const SPINNER_SVG = `<svg class="xvault-spin" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>`;
   const HUD_CLOSE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
   const HUD_CHEVRON_LEFT_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
+  const HUD_ARROW_UP_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
   const HUD_PLAY_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>`;
   const HUD_PAUSE_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>`;
   const HUD_STOP_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/></svg>`;
@@ -912,6 +915,13 @@
       return;
     }
 
+    const topBtnHtml = `<button type="button" class="xvault-btn xvault-btn-icon" id="xvault-scroll-top" title="${escapeHtml(L.scrollTopTip)}">${HUD_ARROW_UP_SVG}</button>`;
+    const bindTopBtn = () => {
+      container.querySelector('#xvault-scroll-top')?.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    };
+
     if (bulk.active) {
       // Scanning (and possibly downloading in parallel)
       container.innerHTML = `
@@ -933,22 +943,28 @@
         <button type="button" class="xvault-btn ${queueStatus.isPaused ? 'xvault-btn-primary' : 'xvault-btn-warn'}" id="xvault-queue-toggle">
           ${queueStatus.isPaused ? `${HUD_PLAY_SVG}<span>${L.resumeDl}</span>` : `${HUD_PAUSE_SVG}<span>${L.pauseDl}</span>`}
         </button>
+        ${topBtnHtml}
       `;
       container.querySelector('#xvault-queue-toggle')?.addEventListener('click', () => {
         sendMsg(queueStatus.isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
       });
+      bindTopBtn();
     } else if (bulk.finishedSession) {
       // Both scan and downloads are completely done
       container.innerHTML = `
         <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start">${HUD_REFRESH_SVG}<span>${L.rescan}</span></button>
+        ${topBtnHtml}
       `;
       container.querySelector('#xvault-bulk-start')?.addEventListener('click', startBulkScan);
+      bindTopBtn();
     } else {
       // Fresh idle state
       container.innerHTML = `
         <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start">${HUD_PLAY_SVG}<span>${L.start}</span></button>
+        ${topBtnHtml}
       `;
       container.querySelector('#xvault-bulk-start')?.addEventListener('click', startBulkScan);
+      bindTopBtn();
     }
   }
 
