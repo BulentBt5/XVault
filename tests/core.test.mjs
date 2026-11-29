@@ -306,4 +306,11 @@ test('extension UI files contain no CSP-violating inline event handlers', () => 
     const content = fs.readFileSync(path.resolve(rel), 'utf8');
     assert.equal(inlineHandlerRe.test(content), false, `Inline event handler found in ${rel}`);
   }
+
+  // Enforce Chrome Web Store limits on _locales/*/messages.json
+  for (const loc of ['en', 'tr']) {
+    const msgs = JSON.parse(fs.readFileSync(path.resolve(`_locales/${loc}/messages.json`), 'utf8'));
+    assert.ok(msgs.extName.message.length <= 75, `${loc} extName exceeds 75 chars`);
+    assert.ok(msgs.extDescription.message.length <= 132, `${loc} extDescription exceeds 132 chars (${msgs.extDescription.message.length})`);
+  }
 });
