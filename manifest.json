@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "XVault",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "description": "__MSG_extDescription__",
   "permissions": [
     "downloads",
