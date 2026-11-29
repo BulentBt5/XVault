@@ -1328,7 +1328,7 @@
             </div>
             <ul class="changelog-list">
               <li><strong>Copy Folder Path (📋):</strong> Copies the language-independent containing folder path (<code>%USERPROFILE%\Downloads\...</code> on Windows, <code>~/Downloads/...</code> on macOS/Linux) so pasting into File Explorer opens the exact folder on any OS language.</li>
-              <li>Added Direct Folder Write & persistent permission documentation to both the in-extension Guide and GitHub README, plus immediate folder health check after JSON backup restore.</li>
+              <li>Added Direct Folder Write & persistent permission documentation to the in-extension Guide, plus immediate folder health check after JSON backup restore.</li>
             </ul>
           </div>
           <div class="changelog-item" data-version="v1.11.0">
@@ -1341,26 +1341,6 @@
               <li>Added <strong>Direct Folder Write</strong> mode (Settings → Download Method): writes directly to any chosen folder or custom drive (e.g. <code>D:\</code>) with permanent Chrome permission (<em>"Allow on every visit"</em>), zero Chrome download history clutter, and streaming disk writes.</li>
               <li>Added startup & pre-download folder health checks: if a folder is moved/deleted or permission expires, XVault pauses the queue instead of writing to the wrong place, shows an amber <code>!</code> badge + desktop notification, and offers 1-click re-authorization.</li>
               <li>Added automatic Standard-mode extension conflict detection (suggests switching to Direct Folder Write) and <strong>Open in New Tab (↗)</strong> preview for completed Direct Folder files.</li>
-            </ul>
-          </div>
-          <div class="changelog-item" data-version="v1.10.1">
-            <div class="changelog-ver">
-              <span class="pill pill-idle">v1.10.1</span>
-              <span>Chrome Web Store Locale Description Length Compliance</span>
-            </div>
-            <ul class="changelog-list">
-              <li>Shortened <code>extDescription</code> in both English and Turkish <code>_locales/*/messages.json</code> files to comply with Chrome Web Store's 132-character limit.</li>
-            </ul>
-          </div>
-          <div class="changelog-item">
-            <div class="changelog-ver">
-              <span class="pill pill-idle">v1.10.0</span>
-              <span>Chrome Web Store Compatibility & Gentle Buy Me a Coffee Support</span>
-            </div>
-            <ul class="changelog-list">
-              <li>Added automatic Chrome Web Store / Edge Add-ons build detection (<code>update_url</code>): store-installed builds rely on native browser auto-updates and hide manual GitHub update prompts, while manual GitHub installs continue checking GitHub Releases automatically.</li>
-              <li>Removed unnecessary <code>https://api.github.com/*</code> host permission from <code>manifest.json</code> for a cleaner, minimal permission footprint.</li>
-              <li>Added a subtle <strong>Buy Me a Coffee</strong> link in the Popup footer and a gentle, dismissible milestone support banner (100 / 500 / 1.5K / 5K+ downloads, max once per 30 days) inside Popup and Dashboard.</li>
             </ul>
           </div>
           <div class="changelog-item">
@@ -1532,16 +1512,6 @@
           </div>
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-idle">v1.8.2</span>
-              <span>GitHub Repository Integration & Support Link</span>
-            </div>
-            <ul class="changelog-list">
-              <li>Connected built-in update checker directly to <code>BulentBt5/XVault</code> GitHub Releases.</li>
-              <li>Added a subtle <strong>Support XVault</strong> link in the Dashboard sidebar.</li>
-            </ul>
-          </div>
-          <div class="changelog-item">
-            <div class="changelog-ver">
               <span class="pill pill-idle">v1.8.1</span>
               <span>Startup-Friendly Delayed Update Check (7-Minute Deferral)</span>
             </div>
@@ -1660,7 +1630,7 @@
           </div>
           <ul class="changelog-list">
             <li><strong>Klasör Yolunu Kopyala (📋):</strong> Windows'ta <code>%USERPROFILE%\Downloads\...</code> (macOS/Linux'ta <code>~/Downloads/...</code>) biçiminde işletim sistemi dilinden bağımsız klasör yolunu kopyalar; Gezgin adres çubuğuna yapıştırıldığında tüm dillerde doğrudan ilgili klasörü açar.</li>
-            <li>Eklenti içi Rehber ve GitHub README'ye Doğrudan Klasöre Yaz / kalıcı izin açıklamaları eklendi; JSON yedek geri yükleme sonrası anlık klasör sağlık kontrolü eklendi.</li>
+            <li>Eklenti içi Rehber'e Doğrudan Klasöre Yaz / kalıcı izin açıklamaları ve JSON yedek geri yükleme sonrası anlık klasör sağlık kontrolü eklendi.</li>
           </ul>
         </div>
         <div class="changelog-item" data-version="v1.11.0">
@@ -1673,26 +1643,6 @@
             <li><strong>Doğrudan Klasöre Yaz</strong> modu eklendi (Ayarlar → İndirme Yöntemi): seçilen herhangi bir klasöre veya özel diske (ör. <code>D:\</code>) kalıcı Chrome izniyle (<em>"Her ziyarette izin ver"</em>) doğrudan diske akışla yazar ve Chrome indirme geçmişini şişirmez.</li>
             <li>Tarayıcı başlangıcı ve indirme öncesi otomatik klasör sağlık kontrolü eklendi: klasör taşınır/silinirse veya izin düşerse XVault yanlış yere indirme yapmadan kuyruğu duraklatır, turuncu <code>!</code> rozeti + masaüstü bildirimi gösterir ve tek tıkla yeniden yetkilendirme sunar.</li>
             <li>Standart Mod'da başka eklenti çakışmasını otomatik algılayıp Doğrudan Klasöre Yaz'a yönlendiren uyarı ve Tamamlandı sekmesinde <strong>Yeni Sekmede Önizle (↗)</strong> butonu eklendi.</li>
-          </ul>
-        </div>
-        <div class="changelog-item" data-version="v1.10.1">
-          <div class="changelog-ver">
-            <span class="pill pill-idle">v1.10.1</span>
-            <span>Chrome Web Mağazası Dil Açıklaması Karakter Sınırı Uyumluluğu</span>
-          </div>
-          <ul class="changelog-list">
-            <li>İngilizce ve Türkçe <code>_locales/*/messages.json</code> dosyalarındaki <code>extDescription</code> metinleri Chrome Web Mağazası'nın 132 karakter sınırına uyacak şekilde kısaltıldı.</li>
-          </ul>
-        </div>
-        <div class="changelog-item">
-          <div class="changelog-ver">
-            <span class="pill pill-idle">v1.10.0</span>
-            <span>Chrome Web Mağazası Uyumluluğu & Nazik Buy Me a Coffee Destek Kartı</span>
-          </div>
-          <ul class="changelog-list">
-            <li>Otomatik Chrome Web Mağazası / Edge Eklentileri algılama (<code>update_url</code>) eklendi: mağazadan kurulan sürümlerde güncellemeler tamamen tarayıcı tarafından otomatik yapılır ve manuel GitHub güncelleme uyarıları gizlenir; GitHub'dan manuel kuranlarda ise GitHub Releases denetimi aynen devam eder.</li>
-            <li>Daha sade ve minimal izin listesi için <code>manifest.json</code> dosyasındaki gereksiz <code>https://api.github.com/*</code> host izni kaldırıldı.</li>
-            <li>Popup alt kısmına sade bir <strong>Buy Me a Coffee</strong> bağlantısı ve yüksek indirme kilometre taşlarında (100 / 500 / 1.5K / 5K+ medya, en sık 30 günde bir) tek tıkla kapatılabilen nazik destek kartı eklendi.</li>
           </ul>
         </div>
         <div class="changelog-item">
@@ -1860,16 +1810,6 @@
           </div>
           <ul class="changelog-list">
             <li>Yan Panel alt çubuğundaki tekrar eden <strong>Toplu İndir</strong> butonu kaldırılarak yerine tek tıkla <code>XVault/_Backups/xvault-database.json</code> dosyasını güncelleyen <strong>JSON Yedekle</strong> butonu eklendi.</li>
-          </ul>
-        </div>
-        <div class="changelog-item">
-          <div class="changelog-ver">
-            <span class="pill pill-idle">v1.8.2</span>
-            <span>GitHub Depo Bağlantısı & Destek Butonu</span>
-          </div>
-          <ul class="changelog-list">
-            <li>Dahili güncelleme denetleyici doğrudan <code>BulentBt5/XVault</code> GitHub Releases deposuna bağlandı.</li>
-            <li>Yönetim Paneli sol menüsüne şık <strong>XVault'a Destek Ol</strong> bağlantısı eklendi.</li>
           </ul>
         </div>
         <div class="changelog-item">
