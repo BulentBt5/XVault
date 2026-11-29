@@ -127,6 +127,40 @@ function render(state) {
   const profCount = state.stats?.trackedProfiles || 0;
   elTrackedProfiles.textContent = t('trackedProfilesCount', { n: formatCompactCount(profCount) }, activeLang);
 
+  // Direct Folder health alert banner
+  const elFolderAlert = document.getElementById('popup-folder-alert');
+  const elFolderAlertText = document.getElementById('popup-folder-alert-text');
+  const dfStatus = state.directFolderState?.status;
+  const hasFolderIssue =
+    state.settings?.downloadMode === 'direct_folder' &&
+    dfStatus &&
+    dfStatus !== 'granted' &&
+    dfStatus !== 'inactive';
+  if (elFolderAlert && hasFolderIssue) {
+    elFolderAlert.classList.add('is-visible');
+    const folderName = state.directFolderState?.folderName || state.settings?.directFolderName || 'XVault';
+    if (elFolderAlertText) {
+      if (dfStatus === 'needs_permission') {
+        elFolderAlertText.textContent = t('dfBannerNeedsPermDesc', { folder: folderName }, activeLang);
+      } else if (dfStatus === 'missing_folder') {
+        elFolderAlertText.textContent = t('dfBannerMissingDesc', { folder: folderName }, activeLang);
+      } else {
+        elFolderAlertText.textContent = t('dfBannerNotConfiguredDesc', {}, activeLang);
+      }
+    }
+  } else if (elFolderAlert) {
+    elFolderAlert.classList.remove('is-visible');
+  }
+
+  // Standard-mode extension conflict alert
+  const elConflictAlert = document.getElementById('popup-conflict-alert');
+  if (elConflictAlert) {
+    const showConflict =
+      state.settings?.downloadMode !== 'direct_folder' &&
+      Boolean(state.filenameConflictState?.detected);
+    elConflictAlert.classList.toggle('is-visible', showConflict);
+  }
+
   // Update available banner
   const elUpd = document.getElementById('popup-update-banner');
   const elUpdText = document.getElementById('popup-update-text');
@@ -220,6 +254,19 @@ btnOpenSidepanel.addEventListener('click', () => {
   } else {
     showToast(t('sidePanelWindowErr', {}, activeLang), 'warn');
   }
+});
+
+document.getElementById('popup-folder-fix-btn')?.addEventListener('click', async () => {
+  await sendMsg('OPEN_DASHBOARD', { view: 'settings' });
+  window.close();
+});
+
+document.getElementById('popup-conflict-fix-btn')?.addEventListener('click', async () => {
+  await sendMsg('OPEN_DASHBOARD', { view: 'settings' });
+  window.close();
+});
+document.getElementById('popup-conflict-dismiss')?.addEventListener('click', () => {
+  sendMsg('DISMISS_CONFLICT_HINT');
 });
 
 btnOpenDashboard.addEventListener('click', async () => {

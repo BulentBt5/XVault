@@ -27,6 +27,7 @@ import {
   BACKUP_SCHEMA_VERSION
 } from '../shared/backup.js';
 import { compareVersions, evaluateSupportMilestone, isStoreManagedExtension } from '../shared/updater.js';
+import { resolveDirectRelativePath, isDownloadPathMismatched } from '../shared/fs-storage.js';
 
 test('manifest.json is valid and all referenced assets exist', () => {
   const manifestPath = path.resolve('manifest.json');
@@ -313,4 +314,40 @@ test('extension UI files contain no CSP-violating inline event handlers', () => 
     assert.ok(msgs.extName.message.length <= 75, `${loc} extName exceeds 75 chars`);
     assert.ok(msgs.extDescription.message.length <= 132, `${loc} extDescription exceeds 132 chars (${msgs.extDescription.message.length})`);
   }
+
+  // Ensure XVault NEVER registers onDeterminingFilename anywhere in background (prevents conflicts with other download extensions)
+  const swSource = fs.readFileSync(path.resolve('background/service-worker.js'), 'utf8');
+  const qmSource = fs.readFileSync(path.resolve('background/queue-manager.js'), 'utf8');
+  assert.equal(/onDeterminingFilename\s*\.\s*addListener/.test(swSource), false, 'service-worker.js must not register onDeterminingFilename.addListener');
+  assert.equal(/onDeterminingFilename\s*\.\s*addListener/.test(qmSource), false, 'queue-manager.js must not register onDeterminingFilename.addListener');
+
+  // Verify Direct Folder path normalization avoids duplicate root folder nesting & strips traversal segments
+  assert.deepEqual(
+    resolveDirectRelativePath('XVault/nasa/nasa_2026-11-29_123_01.mp4', 'XVault', 'XVault'),
+    { dirs: ['nasa'], filename: 'nasa_2026-11-29_123_01.mp4' }
+  );
+  assert.deepEqual(
+    resolveDirectRelativePath('XVault/nasa/nasa_2026-11-29_123_01.mp4', 'Arsiv', 'XVault'),
+    { dirs: ['XVault', 'nasa'], filename: 'nasa_2026-11-29_123_01.mp4' }
+  );
+  assert.deepEqual(
+    resolveDirectRelativePath('XVault/../_Backups/xvault-database-chrome.json', 'XVault', 'XVault'),
+    { dirs: ['_Backups'], filename: 'xvault-database-chrome.json' }
+  );
+
+  // Verify Standard-mode extension conflict path mismatch detection
+  assert.equal(
+    isDownloadPathMismatched(
+      'XVault/nasa/nasa_2026-11-29_123_01.mp4',
+      'C:\\Users\\user\\Downloads\\XVault\\nasa\\nasa_2026-11-29_123_01.mp4'
+    ),
+    false
+  );
+  assert.equal(
+    isDownloadPathMismatched(
+      'XVault/nasa/nasa_2026-11-29_123_01.mp4',
+      'C:\\Users\\user\\Downloads\\random_flattened_file.mp4'
+    ),
+    true
+  );
 });

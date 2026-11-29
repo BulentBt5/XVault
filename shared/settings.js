@@ -7,6 +7,8 @@ import { resolveLanguage, getCollectionFoldersForLang, t } from './i18n.js';
 export const DEFAULT_SETTINGS = {
   language: 'auto', // 'auto' (browser/system, fallback 'en') | 'en' | 'tr'
   theme: 'auto', // 'auto' (follow OS/browser theme) | 'dark' | 'light'
+  downloadMode: 'standard', // 'standard' (chrome.downloads) | 'direct_folder' (File System Access API)
+  directFolderName: '', // display name of user-selected directory handle
   downloadFolder: 'XVault',
   filenameTemplate: '{folder}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',
   ownFilenameTemplate: '{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',

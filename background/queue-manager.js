@@ -23,15 +23,34 @@ import { getSettings, saveSettings, buildDownloadFilename, sanitizePathSegment }
 import { createBackupPayload, generateBackupFilename } from '../shared/backup.js';
 import { resolveLanguage, getCollectionFoldersForLang } from '../shared/i18n.js';
 import { getCachedUpdateInfo, getWhatsNewInfo, getSupportReminderInfo } from '../shared/updater.js';
+import {
+  inspectSavedFolder,
+  writeResponseToDirectFolder,
+  writeTextToDirectFolder,
+  isDownloadPathMismatched
+} from '../shared/fs-storage.js';
 
 export class QueueManager {
   constructor(onStateChange) {
     this.onStateChange = onStateChange || (() => {});
     this.isPaused = false;
     this.isProcessing = false;
-    this.activeDownloads = new Map(); // downloadId -> mediaKey
-    this.filenamesByDownloadId = new Map(); // downloadId -> target relative filename
-    this.filenamesByUrl = new Map(); // url -> target relative filename (for onDeterminingFilename race safety)
+    this.activeDownloads = new Map(); // downloadId -> mediaKey (chrome.downloads)
+    this.activeDirectDownloads = new Map(); // mediaKey -> AbortController (File System Access API)
+    this.directFolderState = {
+      status: 'inactive', // 'inactive' | 'not_configured' | 'granted' | 'needs_permission' | 'missing_folder'
+      folderName: null,
+      checkedAt: 0
+    };
+    this.pausedForFolderIssue = false;
+    this.lastFolderNotifyAt = 0;
+    this.filenameConflictState = {
+      detected: false,
+      expectedPath: null,
+      actualPath: null,
+      detectedAt: 0
+    };
+    this.conflictNotifiedSession = false;
     this.sessionStats = {
       sessionDownloaded: 0,
       sessionSkipped: 0,
@@ -41,7 +60,6 @@ export class QueueManager {
     this.lastBatchUsername = null;
     this.autoBackupInFlight = false;
     this.lastAutoBackupAttemptAt = 0;
-    this.pendingBackupFilename = null;
     this.broadcastTimer = null;
     this.lastBroadcastAt = 0;
     this.bulkScanState = {
@@ -91,7 +109,98 @@ export class QueueManager {
       }
     }
 
+    await this.checkDirectFolderHealth({ notify: false });
     await this.broadcastState();
+  }
+
+  getActiveCount() {
+    return this.activeDownloads.size + this.activeDirectDownloads.size;
+  }
+
+  /**
+   * Check saved Direct Folder handle permission and disk existence.
+   * Optionally notifies the user if Direct Folder mode is active but the folder is missing or needs permission.
+   */
+  async checkDirectFolderHealth({ notify = false } = {}) {
+    const settings = await getSettings();
+    if (settings.downloadMode !== 'direct_folder') {
+      this.directFolderState = {
+        status: 'inactive',
+        folderName: settings.directFolderName || null,
+        checkedAt: Date.now()
+      };
+      this.pausedForFolderIssue = false;
+      return this.directFolderState;
+    }
+
+    const res = await inspectSavedFolder({ verifyExists: true });
+    this.directFolderState = {
+      status: res.status,
+      folderName: res.folderName || settings.directFolderName || null,
+      checkedAt: Date.now()
+    };
+
+    if (res.status === 'granted') {
+      this.pausedForFolderIssue = false;
+      this.filenameConflictState = { detected: false, expectedPath: null, actualPath: null, detectedAt: 0 };
+      if (res.folderName && res.folderName !== settings.directFolderName) {
+        await saveSettings({ directFolderName: res.folderName });
+      }
+    } else if (notify) {
+      this.notifyDirectFolderIssue(res.status, this.directFolderState.folderName, settings);
+    }
+
+    return this.directFolderState;
+  }
+
+  notifyDirectFolderIssue(status, folderName, settings = null) {
+    if (typeof chrome === 'undefined' || !chrome.notifications?.create) return;
+    const now = Date.now();
+    if (now - this.lastFolderNotifyAt < 25000) return;
+    this.lastFolderNotifyAt = now;
+
+    const lang = resolveLanguage(settings?.language || 'auto');
+    const isTr = lang === 'tr';
+    const label = folderName ? `"${folderName}"` : isTr ? 'hedef klasör' : 'target folder';
+
+    let title;
+    let message;
+    if (status === 'missing_folder') {
+      title = isTr ? 'XVault — Hedef Klasör Bulunamadı' : 'XVault — Target Folder Not Found';
+      message = isTr
+        ? `${label} taşınmış, silinmiş veya erişilemiyor. Yanlış yere indirme yapmamak için kuyruk duraklatıldı. Yeni klasör seçmek için tıklayın.`
+        : `${label} was moved, deleted, or is unavailable. Downloads are paused to prevent saving to the wrong place. Click to choose a folder.`;
+    } else if (status === 'needs_permission') {
+      title = isTr ? 'XVault — Klasör İzni Gerekiyor' : 'XVault — Folder Permission Needed';
+      message = isTr
+        ? `${label} klasörüne yazma izni yenilenmeli. İndirmeler duraklatıldı; tek tıkla izin vermek için tıklayın.`
+        : `Write permission for ${label} needs to be re-approved. Downloads are paused; click to re-authorize.`;
+    } else {
+      title = isTr ? 'XVault — Hedef Klasör Seçilmedi' : 'XVault — No Target Folder Selected';
+      message = isTr
+        ? 'Doğrudan Klasöre Yaz modu açık ancak hedef klasör seçili değil. Klasör seçmek için tıklayın.'
+        : 'Direct Folder mode is enabled, but no target folder is selected. Click to choose a folder.';
+    }
+
+    chrome.notifications.create(`xvault_folder_issue_${now}`, {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+      title,
+      message,
+      priority: 2
+    });
+  }
+
+  async handleFolderUnavailable(status, settings = null) {
+    const cfg = settings || (await getSettings());
+    this.directFolderState = {
+      status,
+      folderName: this.directFolderState.folderName || cfg.directFolderName || null,
+      checkedAt: Date.now()
+    };
+    this.pausedForFolderIssue = true;
+    this.notifyDirectFolderIssue(status, this.directFolderState.folderName, cfg);
+    await this.pauseQueue();
   }
 
   async setPausedFlag(paused) {
@@ -197,7 +306,7 @@ export class QueueManager {
         const settings = await getSettings();
         const maxConcurrency = Math.max(1, Math.min(5, Number(settings.concurrency) || 2));
 
-        if (this.activeDownloads.size >= maxConcurrency) {
+        if (this.getActiveCount() >= maxConcurrency) {
           break;
         }
 
@@ -206,7 +315,17 @@ export class QueueManager {
           break;
         }
 
-        await this.startDownloadItem(nextItem);
+        // Strict safety guard: if Direct Folder mode is enabled, verify folder permission & existence
+        // BEFORE starting any download so files can NEVER be written to the wrong location.
+        if (settings.downloadMode === 'direct_folder') {
+          const health = await this.checkDirectFolderHealth({ notify: false });
+          if (health.status !== 'granted') {
+            await this.handleFolderUnavailable(health.status, settings);
+            break;
+          }
+        }
+
+        await this.startDownloadItem(nextItem, settings);
 
         // Gentle rate-limit delay between kicking off downloads
         const delayMs = Math.max(0, Number(settings.delayMs) || 400);
@@ -221,8 +340,8 @@ export class QueueManager {
     }
   }
 
-  async startDownloadItem(item) {
-    const settings = await getSettings();
+  async startDownloadItem(item, cachedSettings = null) {
+    const settings = cachedSettings || (await getSettings());
     // Always compute fresh target path right before download so folder/username rules apply
     const targetFilename = buildDownloadFilename(item, settings);
     item.filename = targetFilename;
@@ -230,8 +349,11 @@ export class QueueManager {
     item.error = null;
     await putQueueItem(item);
 
-    // Register filename BEFORE chrome.downloads.download so onDeterminingFilename sees it immediately
-    this.filenamesByUrl.set(item.url, targetFilename);
+    if (settings.downloadMode === 'direct_folder') {
+      // Run asynchronously so processQueue() can fill up to maxConcurrency slots cleanly
+      this.startDirectDownloadItem(item, targetFilename, settings);
+      return;
+    }
 
     try {
       const downloadId = await chrome.downloads.download({
@@ -248,10 +370,8 @@ export class QueueManager {
 
       item.downloadId = downloadId;
       this.activeDownloads.set(downloadId, item.mediaKey);
-      this.filenamesByDownloadId.set(downloadId, targetFilename);
       await putQueueItem(item);
     } catch (err) {
-      this.filenamesByUrl.delete(item.url);
       const isTr = resolveLanguage(settings.language) === 'tr';
       item.status = 'failed';
       item.error = err?.message || (isTr ? 'İndirme hatası' : 'Download error');
@@ -262,31 +382,109 @@ export class QueueManager {
   }
 
   /**
-   * Authoritative filename resolver for chrome.downloads.onDeterminingFilename.
-   * Ensures Chrome creates XVault/<username>/... subfolders even if redirects,
-   * Content-Disposition headers, or other extensions try to flatten the path.
+   * Direct Folder Mode download: fetches media using host_permissions and streams directly
+   * to the user's FileSystemDirectoryHandle, completely isolated from chrome.downloads.
    */
-  resolveDeterminingFilename(downloadItem) {
-    if (!downloadItem) return null;
-    const byId = this.filenamesByDownloadId.get(downloadItem.id);
-    if (byId) return byId;
-    const byUrl = this.filenamesByUrl.get(downloadItem.url) || this.filenamesByUrl.get(downloadItem.finalUrl);
-    if (byUrl) {
-      this.filenamesByDownloadId.set(downloadItem.id, byUrl);
-      return byUrl;
+  async startDirectDownloadItem(item, targetFilename, settings) {
+    const controller = new AbortController();
+    this.activeDirectDownloads.set(item.mediaKey, controller);
+    this.updateKeepAliveAlarm();
+
+    try {
+      const response = await fetch(item.url, {
+        signal: controller.signal,
+        credentials: 'omit'
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const written = await writeResponseToDirectFolder(targetFilename, response, {
+        conflictAction: 'uniquify',
+        configuredDownloadFolder: settings.downloadFolder || 'XVault',
+        signal: controller.signal
+      });
+
+      this.activeDirectDownloads.delete(item.mediaKey);
+      item.filename = written.writtenPath || targetFilename;
+      item.downloadId = null;
+      await this.finalizeCompletedItem(item);
+    } catch (err) {
+      this.activeDirectDownloads.delete(item.mediaKey);
+
+      if (err?.folderErrorCode) {
+        // Folder missing or permission lost: revert item to paused (never lose or write to wrong folder)
+        const latest = await getQueueItem(item.mediaKey);
+        if (latest) {
+          latest.status = 'paused';
+          latest.downloadId = null;
+          await putQueueItem(latest);
+        }
+        await this.handleFolderUnavailable(err.folderErrorCode, settings);
+        return;
+      }
+
+      if (err?.name === 'AbortError') {
+        // Aborted by pauseQueue / cancelItem / clearAllQueue — state is already handled by caller
+        this.updateKeepAliveAlarm();
+        return;
+      }
+
+      const isTr = resolveLanguage(settings.language) === 'tr';
+      const latest = await getQueueItem(item.mediaKey);
+      if (latest) {
+        latest.status = 'failed';
+        latest.error = err?.message || (isTr ? 'İndirme hatası' : 'Download error');
+        latest.downloadId = null;
+        this.sessionStats.sessionFailed++;
+        await putQueueItem(latest);
+      }
+
+      await this.resetPauseIfQueueEmpty();
+      this.updateKeepAliveAlarm();
+      await this.broadcastState();
+      if (!this.isPaused) {
+        this.processQueue();
+      }
     }
-    // Reliable fallback for data:application/json backup downloads (Chrome may truncate/normalize long data URLs)
-    if (
-      this.pendingBackupFilename &&
-      typeof downloadItem.url === 'string' &&
-      downloadItem.url.startsWith('data:application/json')
-    ) {
-      const target = { filename: this.pendingBackupFilename, conflictAction: 'overwrite' };
-      this.pendingBackupFilename = null;
-      this.filenamesByDownloadId.set(downloadItem.id, target);
-      return target;
+  }
+
+  async finalizeCompletedItem(item) {
+    item.status = 'completed';
+    item.completedAt = Date.now();
+    await putQueueItem(item);
+
+    // Persist permanently to downloaded_media for deduplication & PC-reset resume
+    await markMediaDownloaded(item);
+    this.sessionStats.sessionDownloaded++;
+    this.batchDownloadedCount++;
+    if (item.username && item.username !== 'unknown') {
+      this.lastBatchUsername = item.username;
     }
-    return null;
+
+    // Update profile checkpoint counter & avatar immediately using O(log N) index count
+    if (item.username && item.username !== 'unknown') {
+      const profCount = await countDownloadedByUsername(item.username);
+      await upsertProfileCheckpoint(item.username, {
+        displayName: item.displayName,
+        ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
+        totalDownloaded: profCount,
+        lastScanAt: Date.now(),
+        newestTweetId: item.tweetId
+      });
+    }
+
+    // Notify X tabs that this tweet/media is now downloaded
+    this.notifyTabsMediaDownloaded(item.tweetId, item.mediaKey);
+
+    await this.resetPauseIfQueueEmpty();
+    await this.checkBatchCompletionAndAutoBackup();
+    this.updateKeepAliveAlarm();
+    this.scheduleBroadcast();
+    if (!this.isPaused) {
+      this.processQueue();
+    }
   }
 
   /**
@@ -312,32 +510,75 @@ export class QueueManager {
     const folder = sanitizePathSegment(cfg.downloadFolder || 'XVault', 'XVault');
     const backupFilename = `${folder}/_Backups/${generateBackupFilename()}`;
     const jsonStr = JSON.stringify(backup, null, 2);
+
+    if (cfg.downloadMode === 'direct_folder') {
+      try {
+        const res = await writeTextToDirectFolder(backupFilename, jsonStr, {
+          conflictAction: 'overwrite',
+          configuredDownloadFolder: cfg.downloadFolder || 'XVault'
+        });
+        return { downloadId: null, filename: res.writtenPath || backupFilename };
+      } catch (err) {
+        if (err?.folderErrorCode) {
+          this.directFolderState = {
+            status: err.folderErrorCode,
+            folderName: this.directFolderState.folderName || cfg.directFolderName || null,
+            checkedAt: Date.now()
+          };
+          this.notifyDirectFolderIssue(err.folderErrorCode, this.directFolderState.folderName, cfg);
+          await this.broadcastState();
+        }
+        throw err;
+      }
+    }
+
     const base64 = this.encodeUtf8ToBase64(jsonStr);
     const dataUrl = `data:application/json;base64,${base64}`;
+    const downloadId = await chrome.downloads.download({
+      url: dataUrl,
+      filename: backupFilename,
+      conflictAction: 'overwrite',
+      saveAs: false
+    });
+    return { downloadId, filename: backupFilename };
+  }
 
-    this.pendingBackupFilename = backupFilename;
+  async checkStandardModePathConflict(downloadId, item) {
     try {
-      const downloadId = await chrome.downloads.download({
-        url: dataUrl,
-        filename: backupFilename,
-        conflictAction: 'overwrite',
-        saveAs: false
-      });
-      if (typeof downloadId === 'number') {
-        this.filenamesByDownloadId.set(downloadId, {
-          filename: backupFilename,
-          conflictAction: 'overwrite'
-        });
-        setTimeout(() => this.filenamesByDownloadId.delete(downloadId), 20000);
-      }
-      return { downloadId, filename: backupFilename };
-    } finally {
-      setTimeout(() => {
-        if (this.pendingBackupFilename === backupFilename) {
-          this.pendingBackupFilename = null;
+      if (typeof chrome === 'undefined' || !chrome.downloads?.search || !item?.filename) return;
+      const settings = await getSettings();
+      if (settings.downloadMode === 'direct_folder') return;
+      const [dlInfo] = await chrome.downloads.search({ id: downloadId });
+      if (!dlInfo?.filename) return;
+
+      if (isDownloadPathMismatched(item.filename, dlInfo.filename)) {
+        this.filenameConflictState = {
+          detected: true,
+          expectedPath: item.filename,
+          actualPath: dlInfo.filename,
+          detectedAt: Date.now()
+        };
+        if (!this.conflictNotifiedSession && chrome.notifications?.create) {
+          this.conflictNotifiedSession = true;
+          const isTr = resolveLanguage(settings.language) === 'tr';
+          chrome.notifications.create(`xvault_conflict_hint_${Date.now()}`, {
+            type: 'basic',
+            iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+            title: isTr ? 'XVault — Klasör Çakışması Algılandı' : 'XVault — Folder Conflict Detected',
+            message: isTr
+              ? 'Başka bir eklenti XVault klasör yolunu ezdi. Çakışmasız indirme için "Doğrudan Klasöre Yaz" modunu açmak üzere tıklayın.'
+              : 'Another extension overrode XVault\'s folder path. Click to enable "Direct Folder Write" mode for conflict-free downloads.',
+            priority: 2
+          });
         }
-      }, 10000);
+      }
+    } catch {
+      // ignore inspection error
     }
+  }
+
+  dismissFilenameConflictHint() {
+    this.filenameConflictState = { detected: false, expectedPath: null, actualPath: null, detectedAt: 0 };
   }
 
   /**
@@ -361,45 +602,10 @@ export class QueueManager {
 
     if (delta.state?.current === 'complete') {
       this.activeDownloads.delete(delta.id);
-      this.filenamesByDownloadId.delete(delta.id);
-      this.filenamesByUrl.delete(item.url);
-      item.status = 'completed';
-      item.completedAt = Date.now();
-      await putQueueItem(item);
-
-      // Persist permanently to downloaded_media for deduplication & PC-reset resume
-      await markMediaDownloaded(item);
-      this.sessionStats.sessionDownloaded++;
-      this.batchDownloadedCount++;
-      if (item.username && item.username !== 'unknown') {
-        this.lastBatchUsername = item.username;
-      }
-
-      // Update profile checkpoint counter & avatar immediately using O(log N) index count
-      if (item.username && item.username !== 'unknown') {
-        const profCount = await countDownloadedByUsername(item.username);
-        await upsertProfileCheckpoint(item.username, {
-          displayName: item.displayName,
-          ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
-          totalDownloaded: profCount,
-          lastScanAt: Date.now(),
-          newestTweetId: item.tweetId
-        });
-      }
-
-      // Notify X tabs that this tweet/media is now downloaded
-      this.notifyTabsMediaDownloaded(item.tweetId, item.mediaKey);
-
-      await this.resetPauseIfQueueEmpty();
-      await this.checkBatchCompletionAndAutoBackup();
-      this.scheduleBroadcast();
-      if (!this.isPaused) {
-        this.processQueue();
-      }
+      await this.checkStandardModePathConflict(delta.id, item);
+      await this.finalizeCompletedItem(item);
     } else if (delta.state?.current === 'interrupted') {
       this.activeDownloads.delete(delta.id);
-      this.filenamesByDownloadId.delete(delta.id);
-      this.filenamesByUrl.delete(item.url);
       const reason = delta.error?.current || 'INTERRUPTED';
 
       if (reason === 'USER_CANCELED') {
@@ -541,6 +747,21 @@ export class QueueManager {
       }
     }
 
+    // Abort active direct-folder downloads so they resume cleanly when unpaused
+    for (const [mediaKey, controller] of Array.from(this.activeDirectDownloads.entries())) {
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+      this.activeDirectDownloads.delete(mediaKey);
+      const item = await getQueueItem(mediaKey);
+      if (item && item.status === 'downloading') {
+        item.status = 'paused';
+        await putQueueItem(item);
+      }
+    }
+
     // Mark pending items as paused visually
     const all = await getAllQueueItems();
     for (const item of all) {
@@ -647,6 +868,14 @@ export class QueueManager {
 
   async cancelItem(mediaKey) {
     const item = await getQueueItem(mediaKey);
+    if (this.activeDirectDownloads.has(mediaKey)) {
+      try {
+        this.activeDirectDownloads.get(mediaKey).abort();
+      } catch {
+        // ignore
+      }
+      this.activeDirectDownloads.delete(mediaKey);
+    }
     if (item?.downloadId && this.activeDownloads.has(item.downloadId)) {
       try {
         await chrome.downloads.cancel(item.downloadId);
@@ -654,10 +883,6 @@ export class QueueManager {
         // ignore
       }
       this.activeDownloads.delete(item.downloadId);
-      this.filenamesByDownloadId.delete(item.downloadId);
-    }
-    if (item?.url) {
-      this.filenamesByUrl.delete(item.url);
     }
     await deleteQueueItem(mediaKey);
     await this.resetPauseIfQueueEmpty();
@@ -672,7 +897,16 @@ export class QueueManager {
   }
 
   async clearAllQueue() {
-    // Cancel active downloads first
+    // Abort active direct downloads
+    for (const controller of this.activeDirectDownloads.values()) {
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeDirectDownloads.clear();
+    // Cancel active Chrome downloads
     for (const downloadId of Array.from(this.activeDownloads.keys())) {
       try {
         await chrome.downloads.cancel(downloadId);
@@ -681,8 +915,6 @@ export class QueueManager {
       }
     }
     this.activeDownloads.clear();
-    this.filenamesByDownloadId.clear();
-    this.filenamesByUrl.clear();
     await clearQueueItems();
     await this.setPausedFlag(false);
     await this.broadcastState();
@@ -710,7 +942,7 @@ export class QueueManager {
 
   updateKeepAliveAlarm() {
     if (typeof chrome === 'undefined' || !chrome.alarms) return;
-    if (!this.isPaused && (this.activeDownloads.size > 0 || this.bulkScanState.active)) {
+    if (!this.isPaused && (this.getActiveCount() > 0 || this.bulkScanState.active)) {
       chrome.alarms.create('xvault_keepalive', { periodInMinutes: 0.4 });
     } else {
       chrome.alarms.clear('xvault_keepalive');
@@ -767,7 +999,10 @@ export class QueueManager {
 
     return {
       isPaused: this.isPaused,
-      activeCount: this.activeDownloads.size,
+      activeCount: this.getActiveCount(),
+      directFolderState: { ...this.directFolderState },
+      pausedForFolderIssue: this.pausedForFolderIssue,
+      filenameConflictState: { ...this.filenameConflictState },
       sessionStats: { ...this.sessionStats },
       bulkScanState: { ...this.bulkScanState },
       backupReminder: {

@@ -41,22 +41,10 @@ chrome.downloads.onChanged.addListener((delta) => {
   queueManager.handleDownloadDelta(delta);
 });
 
-// Enforce exact XVault/<username>/<file> subfolder path ONLY for downloads initiated by XVault itself
-if (chrome.downloads?.onDeterminingFilename) {
-  chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
-    // Strictly ignore downloads from other extensions (e.g. IG Downloader Pro) or normal web pages
-    if (!downloadItem || downloadItem.byExtensionId !== chrome.runtime.id) {
-      return;
-    }
-    const target = queueManager.resolveDeterminingFilename(downloadItem);
-    if (target) {
-      suggest({
-        filename: typeof target === 'string' ? target : target.filename,
-        conflictAction: (typeof target === 'object' && target.conflictAction) || 'uniquify'
-      });
-    }
-  });
-}
+// Note: Intentionally do NOT register chrome.downloads.onDeterminingFilename.
+// In Chromium, any extension registering onDeterminingFilename conflicts with other download
+// extensions (e.g. IG Downloader Pro). For 100% isolated folder/filename control, XVault
+// provides Direct Folder Mode (File System Access API) in shared/fs-storage.js.
 
 // Track extension updates for one-time "What's New" banner & schedule delayed (7 min) + 12h GitHub release checks (non-store builds only)
 chrome.runtime.onInstalled.addListener((details) => {
@@ -66,6 +54,8 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (!isStoreManagedExtension()) {
     chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
   }
+  // Verify Direct Folder health shortly after install/reload
+  chrome.alarms?.create('xvault_folder_health_check', { delayInMinutes: 0.5 });
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -73,9 +63,11 @@ chrome.runtime.onStartup.addListener(() => {
     // Delay first check by 7 minutes so browser startup stays lightweight and uncluttered
     chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
   }
+  // Check Direct Folder path/permission ~30 seconds after browser startup so user is alerted early if folder moved or needs permission
+  chrome.alarms?.create('xvault_folder_health_check', { delayInMinutes: 0.5 });
 });
 
-// Keep-alive & periodic update check alarm handler
+// Keep-alive, startup folder health check & periodic update check alarm handler
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'xvault_keepalive') {
     queueManager.init().then(() => {
@@ -83,12 +75,41 @@ chrome.alarms.onAlarm.addListener((alarm) => {
         queueManager.processQueue();
       }
     });
+  } else if (alarm.name === 'xvault_folder_health_check') {
+    queueManager
+      .init()
+      .then(() => queueManager.checkDirectFolderHealth({ notify: true }))
+      .then(() => queueManager.broadcastState())
+      .catch(() => {});
   } else if (alarm.name === 'xvault_update_check') {
     checkForUpdates({ force: false }).then(() => queueManager.broadcastState()).catch(() => {});
   }
 });
 
-// Update toolbar icon badge with active queue count or paused state
+// Clicking a Direct Folder warning or conflict notification opens Dashboard -> Settings
+if (chrome.notifications?.onClicked) {
+  chrome.notifications.onClicked.addListener((notificationId) => {
+    const idStr = String(notificationId || '');
+    if (idStr.startsWith('xvault_folder_issue_') || idStr.startsWith('xvault_conflict_hint_')) {
+      chrome.notifications.clear(notificationId).catch?.(() => {});
+      openDashboardView('settings').catch(() => {});
+    }
+  });
+}
+
+async function openDashboardView(view = '') {
+  const hash = view ? `#${view}` : '';
+  const baseUrl = chrome.runtime.getURL('dashboard/dashboard.html');
+  const existing = await chrome.tabs.query({ url: `${baseUrl}*` });
+  if (existing.length > 0) {
+    await chrome.tabs.update(existing[0].id, { active: true, url: hash ? `${baseUrl}${hash}` : undefined });
+    await chrome.windows.update(existing[0].windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ url: `${baseUrl}${hash}` });
+  }
+}
+
+// Update toolbar icon badge with active queue count, paused state, or Direct Folder attention indicator
 function updateExtensionBadge(snapshot) {
   if (!chrome.action) return;
   const remaining =
@@ -96,11 +117,23 @@ function updateExtensionBadge(snapshot) {
     (snapshot.stats?.queueStats?.downloading || 0) +
     (snapshot.stats?.queueStats?.paused || 0);
 
+  const folderIssue =
+    snapshot.settings?.downloadMode === 'direct_folder' &&
+    snapshot.directFolderState?.status &&
+    snapshot.directFolderState.status !== 'granted' &&
+    snapshot.directFolderState.status !== 'inactive';
+
   if (remaining > 0) {
     chrome.action.setBadgeText({ text: remaining > 99 ? '99+' : String(remaining) });
     chrome.action.setBadgeBackgroundColor({
-      color: snapshot.isPaused ? '#d97706' : '#0284c7'
+      color: snapshot.isPaused || folderIssue ? '#d97706' : '#0284c7'
     });
+    if (chrome.action.setBadgeTextColor) {
+      chrome.action.setBadgeTextColor({ color: '#ffffff' });
+    }
+  } else if (folderIssue) {
+    chrome.action.setBadgeText({ text: '!' });
+    chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
     if (chrome.action.setBadgeTextColor) {
       chrome.action.setBadgeTextColor({ color: '#ffffff' });
     }
@@ -226,8 +259,32 @@ async function handleMessage(message, sender) {
 
     case 'SAVE_SETTINGS': {
       const updated = await saveSettings(payload || {});
+      await queueManager.checkDirectFolderHealth({ notify: false });
       await queueManager.broadcastState();
       return updated;
+    }
+
+    case 'CHECK_DIRECT_FOLDER': {
+      const health = await queueManager.checkDirectFolderHealth({ notify: Boolean(payload?.notify) });
+      await queueManager.broadcastState();
+      return health;
+    }
+
+    case 'DIRECT_FOLDER_UPDATED': {
+      const patch = {};
+      if (payload?.downloadMode) patch.downloadMode = payload.downloadMode;
+      if (typeof payload?.directFolderName === 'string') patch.directFolderName = payload.directFolderName;
+      if (Object.keys(patch).length > 0) {
+        await saveSettings(patch);
+      }
+      const wasPausedForFolder = queueManager.pausedForFolderIssue;
+      const health = await queueManager.checkDirectFolderHealth({ notify: false });
+      if (health.status === 'granted' && (payload?.autoResume || wasPausedForFolder)) {
+        await queueManager.resumeQueue();
+      } else {
+        await queueManager.broadcastState();
+      }
+      return health;
     }
 
     case 'BULK_SCAN_UPDATE': {
@@ -319,16 +376,14 @@ async function handleMessage(message, sender) {
       return result;
     }
 
+    case 'DISMISS_CONFLICT_HINT': {
+      queueManager.dismissFilenameConflictHint();
+      await queueManager.broadcastState();
+      return { dismissed: true };
+    }
+
     case 'OPEN_DASHBOARD': {
-      const hash = payload?.view ? `#${payload.view}` : '';
-      const baseUrl = chrome.runtime.getURL('dashboard/dashboard.html');
-      const existing = await chrome.tabs.query({ url: `${baseUrl}*` });
-      if (existing.length > 0) {
-        await chrome.tabs.update(existing[0].id, { active: true, url: hash ? `${baseUrl}${hash}` : undefined });
-        await chrome.windows.update(existing[0].windowId, { focused: true });
-      } else {
-        await chrome.tabs.create({ url: `${baseUrl}${hash}` });
-      }
+      await openDashboardView(payload?.view || '');
       return { opened: true };
     }
 

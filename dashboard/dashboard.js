@@ -7,6 +7,12 @@ import {
 } from '../shared/settings.js';
 import { validateBackupPayload } from '../shared/backup.js';
 import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
+import {
+  pickAndSaveFolder,
+  requestSavedFolderPermission,
+  clearSavedFolderHandle,
+  openDirectFileInNewTab
+} from '../shared/fs-storage.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
@@ -138,13 +144,16 @@ document.getElementById('btn-check-updates')?.addEventListener('click', async ()
   }
 });
 
-// Support deep-link hash navigation (e.g. dashboard.html#guide)
-if (window.location.hash) {
+// Support deep-link hash navigation (e.g. dashboard.html#guide or #settings)
+function applyHashView() {
+  if (!window.location.hash) return;
   const targetView = window.location.hash.replace(/^#/, '');
   if (document.getElementById(`view-${targetView}`)) {
     switchView(targetView);
   }
 }
+applyHashView();
+window.addEventListener('hashchange', applyHashView);
 
 // One-click apply template from Guide view
 document.querySelectorAll('button[data-apply-tpl]').forEach((btn) => {
@@ -199,6 +208,9 @@ function renderState(state) {
   setCompact('ov-queued', remaining);
   setCompact('ov-profiles', totalProf);
   setCompact('ov-skipped', sessionSkip);
+
+  // Direct Folder Mode global banner + Settings status card
+  renderDirectFolderUI(state);
 
   // Update available banner & store-managed build detection
   const updBox = document.getElementById('ov-update-banner');
@@ -365,7 +377,7 @@ function renderQueueTable(items) {
   tbody.innerHTML = filtered
     .map(
       (item) => `
-      <tr data-key="${escapeHtml(item.mediaKey)}" data-dl-id="${item.downloadId ? escapeHtml(String(item.downloadId)) : ''}">
+      <tr data-key="${escapeHtml(item.mediaKey)}" data-dl-id="${item.downloadId ? escapeHtml(String(item.downloadId)) : ''}" data-filepath="${escapeHtml(item.filename || '')}">
         <td>${renderThumbSm(item.thumbnailUrl)}</td>
         <td><strong>@${escapeHtml(item.username)}</strong></td>
         <td>${mediaLabel(item.mediaType)}</td>
@@ -373,7 +385,14 @@ function renderQueueTable(items) {
         <td>${statusPill(item.status)}${item.error ? `<div style="font-size:11px; color:#f87171; margin-top:2px;">${escapeHtml(item.error)}</div>` : ''}</td>
         <td>
           <div style="display:flex; gap:6px;">
-            ${item.status === 'completed' && item.downloadId ? `<button class="btn-icon-box" data-qact="show-folder" title="${escapeHtml(t('spShowInFolder', {}, activeLang))}"><span class="icon icon-folder-open icon-sm"></span></button>` : ''}
+            ${
+              item.status === 'completed' && item.downloadId
+                ? `<button class="btn-icon-box" data-qact="show-folder" title="${escapeHtml(t('spShowInFolder', {}, activeLang))}"><span class="icon icon-folder-open icon-sm"></span></button>`
+                : item.status === 'completed' && item.filename
+                ? `<button class="btn-icon-box" data-qact="preview-file" title="${escapeHtml(t('tipPreviewLocalFile', {}, activeLang))}"><span class="icon icon-external-link icon-sm"></span></button>`
+                : ''
+            }
+            ${item.status === 'completed' && item.filename ? `<button class="btn-icon-box" data-qact="copy-path" title="${escapeHtml(t('tipCopyFilePath', {}, activeLang))}"><span class="icon icon-copy icon-sm"></span></button>` : ''}
             ${item.status === 'failed' ? `<button class="btn-icon-box" data-qact="retry" title="${escapeHtml(t('spRetry', {}, activeLang))}"><span class="icon icon-refresh-cw icon-sm"></span></button>` : ''}
             <button class="btn-icon-box is-danger" data-qact="cancel" title="${escapeHtml(t('spRemove', {}, activeLang))}"><span class="icon icon-x icon-sm"></span></button>
           </div>
@@ -402,6 +421,26 @@ document.getElementById('queue-tbody').addEventListener('click', async (e) => {
   if (btn.dataset.qact === 'show-folder') {
     const dlId = Number(row?.dataset.dlId);
     if (dlId && chrome.downloads?.show) chrome.downloads.show(dlId);
+    return;
+  }
+  if (btn.dataset.qact === 'preview-file') {
+    const filepath = row?.dataset.filepath;
+    if (!filepath) return;
+    const res = await openDirectFileInNewTab(filepath, {
+      configuredDownloadFolder: currentState?.settings?.downloadFolder || 'XVault'
+    });
+    if (!res.ok) showToast(t('toastFileNotFound', {}, activeLang), 'error');
+    return;
+  }
+  if (btn.dataset.qact === 'copy-path') {
+    const filepath = row?.dataset.filepath;
+    if (!filepath) return;
+    try {
+      await navigator.clipboard.writeText(filepath.replace(/\//g, '\\'));
+      showToast(t('toastPathCopied', {}, activeLang), 'success');
+    } catch {
+      // ignore
+    }
     return;
   }
   if (btn.dataset.qact === 'retry') await sendMsg('RETRY_ITEM', { mediaKey: key });
@@ -750,6 +789,11 @@ function updateTemplatePreview() {
 function populateSettingsForm() {
   const s = currentState?.settings;
   if (!s) return;
+  const modeEl = document.getElementById('set-download-mode');
+  if (modeEl) {
+    modeEl.value = s.downloadMode || 'standard';
+    customSelectSyncers.get('set-download-mode')?.();
+  }
   const langEl = document.getElementById('set-language');
   if (langEl) {
     langEl.value = s.language || 'auto';
@@ -816,8 +860,179 @@ document.querySelectorAll('button[data-own-preset]').forEach((btn) => {
   });
 });
 
+function renderDirectFolderUI(state) {
+  const s = state?.settings || {};
+  const df = state?.directFolderState || { status: 'inactive', folderName: s.directFolderName || null };
+  const isDirect = s.downloadMode === 'direct_folder';
+  const status = isDirect ? df.status || 'not_configured' : 'inactive';
+  const folderName = df.folderName || s.directFolderName || '';
+
+  // 1. Global warning banner across all dashboard views
+  const banner = document.getElementById('dash-folder-banner');
+  const bannerTitle = document.getElementById('dash-folder-banner-title');
+  const bannerDesc = document.getElementById('dash-folder-banner-desc');
+  const btnBannerReauth = document.getElementById('btn-banner-reauth-folder');
+  if (banner) {
+    const hasIssue = isDirect && status !== 'granted';
+    banner.style.display = hasIssue ? 'block' : 'none';
+    if (hasIssue) {
+      const displayFolder = folderName || 'XVault';
+      if (status === 'needs_permission') {
+        if (bannerTitle) bannerTitle.textContent = t('dfBannerNeedsPermTitle', {}, activeLang);
+        if (bannerDesc) bannerDesc.textContent = t('dfBannerNeedsPermDesc', { folder: displayFolder }, activeLang);
+        if (btnBannerReauth) btnBannerReauth.style.display = 'inline-flex';
+      } else if (status === 'missing_folder') {
+        if (bannerTitle) bannerTitle.textContent = t('dfBannerMissingTitle', {}, activeLang);
+        if (bannerDesc) bannerDesc.textContent = t('dfBannerMissingDesc', { folder: displayFolder }, activeLang);
+        if (btnBannerReauth) btnBannerReauth.style.display = 'none';
+      } else {
+        if (bannerTitle) bannerTitle.textContent = t('dfBannerNotConfiguredTitle', {}, activeLang);
+        if (bannerDesc) bannerDesc.textContent = t('dfBannerNotConfiguredDesc', {}, activeLang);
+        if (btnBannerReauth) btnBannerReauth.style.display = 'none';
+      }
+    }
+  }
+
+  // 1b. Extension conflict hint banner (Standard Mode only)
+  const conflictBanner = document.getElementById('dash-conflict-banner');
+  if (conflictBanner) {
+    const showConflict = !isDirect && Boolean(state?.filenameConflictState?.detected);
+    conflictBanner.style.display = showConflict ? 'block' : 'none';
+  }
+
+  // 2. Settings card status
+  const elName = document.getElementById('df-folder-name');
+  const elPill = document.getElementById('df-status-pill');
+  const btnPickLbl = document.getElementById('btn-df-pick-label');
+  const btnReauth = document.getElementById('btn-df-reauth');
+  const btnClear = document.getElementById('btn-df-clear');
+
+  if (elName) {
+    elName.textContent = folderName || t('dfNoFolderSelected', {}, activeLang);
+  }
+  if (btnPickLbl) {
+    btnPickLbl.textContent = folderName ? t('dfBtnChange', {}, activeLang) : t('dfBtnChoose', {}, activeLang);
+  }
+  if (elPill) {
+    if (status === 'granted') {
+      elPill.className = 'pill pill-running';
+      elPill.textContent = t('dfStatusGranted', {}, activeLang);
+    } else if (status === 'needs_permission') {
+      elPill.className = 'pill pill-paused';
+      elPill.textContent = t('dfStatusNeedsPerm', {}, activeLang);
+    } else if (status === 'missing_folder') {
+      elPill.className = 'pill pill-paused';
+      elPill.textContent = t('dfStatusMissing', {}, activeLang);
+    } else if (isDirect) {
+      elPill.className = 'pill pill-paused';
+      elPill.textContent = t('dfStatusNotConfigured', {}, activeLang);
+    } else {
+      elPill.className = 'pill pill-idle';
+      elPill.textContent = folderName ? t('dfStatusGranted', {}, activeLang) : t('dfStatusNotConfigured', {}, activeLang);
+    }
+  }
+  if (btnReauth) {
+    btnReauth.style.display = isDirect && status === 'needs_permission' ? 'inline-flex' : 'none';
+  }
+  if (btnClear) {
+    btnClear.style.display = isDirect || folderName ? 'inline-flex' : 'none';
+  }
+}
+
+async function handlePickDirectFolder() {
+  const res = await pickAndSaveFolder();
+  if (res.aborted) return;
+  if (!res.ok) {
+    showToast(t('dfToastDenied', {}, activeLang), 'error');
+    return;
+  }
+  await sendMsg('DIRECT_FOLDER_UPDATED', {
+    downloadMode: 'direct_folder',
+    directFolderName: res.folderName || '',
+    autoResume: true
+  });
+  const modeEl = document.getElementById('set-download-mode');
+  if (modeEl) {
+    modeEl.value = 'direct_folder';
+    customSelectSyncers.get('set-download-mode')?.();
+  }
+  showToast(t('dfToastConnected', { folder: res.folderName || 'XVault' }, activeLang), 'success');
+}
+
+async function handleReauthDirectFolder() {
+  const res = await requestSavedFolderPermission();
+  if (res.ok) {
+    await sendMsg('DIRECT_FOLDER_UPDATED', {
+      downloadMode: 'direct_folder',
+      directFolderName: res.folderName || '',
+      autoResume: true
+    });
+    showToast(t('dfToastReauthed', { folder: res.folderName || 'XVault' }, activeLang), 'success');
+  } else if (res.status === 'missing_folder') {
+    await sendMsg('CHECK_DIRECT_FOLDER', { notify: false });
+    showToast(t('dfToastMissing', {}, activeLang), 'error');
+  } else {
+    showToast(t('dfToastDenied', {}, activeLang), 'error');
+  }
+}
+
+async function handleClearDirectFolder() {
+  await clearSavedFolderHandle();
+  await sendMsg('DIRECT_FOLDER_UPDATED', {
+    downloadMode: 'standard',
+    directFolderName: '',
+    autoResume: false
+  });
+  const modeEl = document.getElementById('set-download-mode');
+  if (modeEl) {
+    modeEl.value = 'standard';
+    customSelectSyncers.get('set-download-mode')?.();
+  }
+  showToast(t('dfToastCleared', {}, activeLang), 'info');
+}
+
+document.getElementById('btn-df-pick')?.addEventListener('click', handlePickDirectFolder);
+document.getElementById('btn-banner-pick-folder')?.addEventListener('click', handlePickDirectFolder);
+document.getElementById('btn-banner-enable-direct')?.addEventListener('click', handlePickDirectFolder);
+document.getElementById('btn-banner-dismiss-conflict')?.addEventListener('click', () => {
+  sendMsg('DISMISS_CONFLICT_HINT');
+});
+document.getElementById('btn-df-reauth')?.addEventListener('click', handleReauthDirectFolder);
+document.getElementById('btn-banner-reauth-folder')?.addEventListener('click', handleReauthDirectFolder);
+document.getElementById('btn-df-clear')?.addEventListener('click', handleClearDirectFolder);
+
+// When user selects "Direct Folder Write" in Settings, immediately open Chrome's folder picker
+// starting in the default Downloads folder (or re-authorize existing handle) for a 1-step setup.
+document.getElementById('set-download-mode')?.addEventListener('change', async (e) => {
+  const nextMode = e.target.value;
+  if (nextMode === 'direct_folder') {
+    const dfStatus = currentState?.directFolderState?.status;
+    if (dfStatus === 'granted') {
+      await sendMsg('DIRECT_FOLDER_UPDATED', { downloadMode: 'direct_folder', autoResume: false });
+      return;
+    }
+    const res = await pickAndSaveFolder();
+    if (res.aborted || !res.ok) {
+      // User cancelled picker -> revert selector cleanly back to standard mode
+      e.target.value = 'standard';
+      customSelectSyncers.get('set-download-mode')?.();
+      if (!res.aborted) showToast(t('dfToastDenied', {}, activeLang), 'error');
+      return;
+    }
+    await sendMsg('DIRECT_FOLDER_UPDATED', {
+      downloadMode: 'direct_folder',
+      directFolderName: res.folderName || '',
+      autoResume: true
+    });
+    showToast(t('dfToastConnected', { folder: res.folderName || 'XVault' }, activeLang), 'success');
+  } else {
+    await sendMsg('DIRECT_FOLDER_UPDATED', { downloadMode: 'standard', autoResume: false });
+  }
+});
+
 document.getElementById('btn-save-settings').addEventListener('click', async () => {
   const patch = {
+    downloadMode: document.getElementById('set-download-mode')?.value || 'standard',
     language: document.getElementById('set-language')?.value || 'auto',
     theme: document.getElementById('set-theme')?.value || 'auto',
     downloadFolder: document.getElementById('set-folder').value.trim() || 'XVault',

@@ -683,6 +683,48 @@
   </aside>
 
   <main class="main">
+    <!-- GLOBAL DIRECT FOLDER HEALTH BANNER -->
+    <div id="dash-folder-banner" class="card" style="display:none; margin-bottom:16px; border-color:rgba(245,158,11,0.48); background:rgba(245,158,11,0.11); padding:13px 16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1;">
+          <span class="icon icon-info" style="color:#f59e0b; flex-shrink:0; margin-top:2px;"></span>
+          <div style="min-width:0;">
+            <div id="dash-folder-banner-title" style="font-size:13.5px; font-weight:700; color:#fbbf24;"></div>
+            <div id="dash-folder-banner-desc" style="font-size:12px; color:var(--text-secondary); margin-top:2px;"></div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn btn-warn btn-sm" id="btn-banner-reauth-folder" style="display:none;">
+            <span class="icon icon-shield-check icon-sm"></span> <span data-i18n="dfBtnReauth">Re-authorize Folder</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-banner-pick-folder">
+            <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfBtnChoose">Choose Folder</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GLOBAL EXTENSION CONFLICT HINT BANNER (STANDARD MODE) -->
+    <div id="dash-conflict-banner" class="card" style="display:none; margin-bottom:16px; border-color:rgba(56,189,248,0.48); background:rgba(56,189,248,0.1); padding:13px 16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1;">
+          <span class="icon icon-shield-check" style="color:#38bdf8; flex-shrink:0; margin-top:2px;"></span>
+          <div style="min-width:0;">
+            <div style="font-size:13.5px; font-weight:700; color:#7dd3fc;" data-i18n="dfConflictTitle">Another extension overrode XVault's folder path</div>
+            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;" data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder (usually caused by another downloader extension). Switch to "Direct Folder Write" for 100% conflict-free downloads.</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-banner-enable-direct">
+            <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-dismiss-conflict" data-i18n-title="tipDismiss" title="Dismiss">
+            <span class="icon icon-x icon-sm"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- OVERVIEW -->
     <section class="view-section is-active" id="view-overview">
       <div class="page-header">
@@ -2246,6 +2288,56 @@
           <p class="page-desc" data-i18n="setDesc">Filename templates, language, download speed, and deduplication rules.</p>
         </div>
         <button class="btn btn-primary" id="btn-save-settings" data-i18n-title="tipSaveSettings"><span class="icon icon-save"></span> <span data-i18n="btnSaveSettings">Save Settings</span></button>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div style="margin-bottom: 14px;">
+          <h3 class="inline-icon-label" style="font-size: 15px; margin-bottom: 4px;">
+            <span class="icon icon-shield-check" style="color:#10b981;"></span> <span data-i18n="dfSectionTitle">Download Engine & Direct Folder (Zero Extension Conflict)</span>
+          </h3>
+          <p style="font-size: 12.5px; color: var(--text-secondary);" data-i18n="dfSectionDesc">
+            Choose a dedicated folder (including D:\ or external drives) to write files directly via File System Access API. Completely avoids conflicts with other downloader extensions (e.g. IG Downloader Pro).
+          </p>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="set-download-mode" data-i18n="dfModeLabel">Download Method</label>
+            <select class="select" id="set-download-mode">
+              <option value="standard" data-i18n="dfModeStandard">Standard Chrome Downloads (Default)</option>
+              <option value="direct_folder" data-i18n="dfModeDirect">Direct Folder Write (Zero Conflict / Custom Drive)</option>
+            </select>
+            <div class="field-hint" data-i18n="dfModeHint">When Direct Folder mode is active, XVault never uses Chrome's download manager and never conflicts with other extensions.</div>
+          </div>
+
+          <div class="field">
+            <label data-i18n="dfFolderLabel">Target Folder</label>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 11px; border-radius:9px; border:1px solid var(--border-strong); background:var(--bg-elevated); min-height:38px;">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span class="icon icon-folder-open icon-sm" style="color:#38bdf8; flex-shrink:0;"></span>
+                <span id="df-folder-name" style="font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">—</span>
+              </div>
+              <span class="pill pill-idle" id="df-status-pill" style="flex-shrink:0;">—</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-df-pick">
+                <span class="icon icon-folder-open icon-sm"></span> <span id="btn-df-pick-label" data-i18n="dfBtnChoose">Choose Folder</span>
+              </button>
+              <button type="button" class="btn btn-warn btn-sm" id="btn-df-reauth" style="display:none;">
+                <span class="icon icon-shield-check icon-sm"></span> <span data-i18n="dfBtnReauth">Re-authorize Folder</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-df-clear" style="display:none;">
+                <span class="icon icon-x icon-sm"></span> <span data-i18n="dfBtnClear">Switch to Standard</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field field-full">
+            <div class="field-hint" style="padding:9px 12px; border-radius:9px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.24);" data-i18n-html="dfPermTip">
+              Tip: When Chrome asks for folder access, choose <strong>"Allow on every visit"</strong> so it stays permanently authorized across browser restarts.
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="card">

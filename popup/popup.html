@@ -179,6 +179,25 @@
     <span class="pill pill-idle" id="status-pill"><span class="dot"></span><span data-i18n="statusReady">Ready</span></span>
   </div>
 
+  <div class="support-card" id="popup-folder-alert" style="border-color:rgba(245,158,11,0.52); background:rgba(245,158,11,0.14);">
+    <div class="support-card-head">
+      <span class="inline-icon-label" style="align-items:flex-start;"><span class="icon icon-info icon-sm" style="margin-top:2px; flex-shrink:0;"></span><span id="popup-folder-alert-text"></span></span>
+    </div>
+    <button type="button" id="popup-folder-fix-btn" class="btn btn-warn btn-sm" style="width:100%;">
+      <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfBannerOpenSettings">Fix in Settings</span>
+    </button>
+  </div>
+
+  <div class="support-card" id="popup-conflict-alert" style="border-color:rgba(56,189,248,0.48); background:rgba(56,189,248,0.12); color:#bae6fd;">
+    <div class="support-card-head">
+      <span class="inline-icon-label" style="align-items:flex-start;"><span class="icon icon-shield-check icon-sm" style="margin-top:2px; flex-shrink:0;"></span><span data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder. Switch to "Direct Folder Write" for conflict-free downloads.</span></span>
+      <button type="button" class="support-dismiss" id="popup-conflict-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+    </div>
+    <button type="button" id="popup-conflict-fix-btn" class="btn btn-primary btn-sm" style="width:100%;">
+      <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span>
+    </button>
+  </div>
+
   <div class="kpi-grid">
     <div class="kpi">
       <span class="kpi-lbl" data-i18n="kpiTotalDownloaded">Total Downloaded</span>
