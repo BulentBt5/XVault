@@ -1091,6 +1091,25 @@
             <strong>Navigation guard:</strong> Avoid clicking to another profile or page in the same tab while a scan is actively running. If you accidentally click a link, XVault intercepts it and shows a <em>"Stay on Page / Stop Scan & Leave"</em> confirmation dialog. (Opening links in a new tab with <code>Ctrl + Click</code> is always safe; once scanning finishes, queued downloads continue in the background even if you close the tab.)
           </p>
         </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-folder-open"></span></span>
+            <span>Direct Folder Write, Persistent Permissions & Zero Extension Conflicts</span>
+          </div>
+          <p>
+            <strong>Why use Direct Folder Write?</strong> If you use other browser downloader extensions (such as Instagram or video downloaders), Chrome's built-in download manager can cause filename or subfolder conflicts between extensions. In <strong>Settings → Download Method → Direct Folder Write</strong>, XVault writes files directly to your chosen folder (including <code>D:\</code> or external drives) via Chrome's File System Access API — with <strong>0% conflict</strong> and without cluttering Chrome's download history.
+          </p>
+          <p>
+            <strong>Keeping permission permanent:</strong> When you pick a target folder for the first time, Chrome displays a folder access prompt. Select <strong>"Allow on every visit"</strong> so access stays permanently granted across browser restarts.
+          </p>
+          <p>
+            <strong>If permission expires or the folder is moved/deleted:</strong> XVault automatically checks your target folder shortly after browser startup and before every download. If the folder is unavailable or permission was revoked, XVault <strong>never downloads to the wrong location</strong> — it pauses the queue, shows an amber <code>!</code> badge and desktop notification, and provides a 1-click <strong>Re-authorize Folder</strong> or <strong>Choose Folder</strong> button in the Popup, Side Panel, and Dashboard. Once re-authorized, paused downloads resume automatically.
+          </p>
+          <p>
+            <strong>Accessing saved files & backups:</strong> In Direct Folder mode, completed items in the Side Panel and Dashboard include <strong>Open in New Tab</strong> (<code>↗</code>) and <strong>Copy Path</strong> (<code>📋</code>) buttons. All folder/filename templates are saved in JSON backups; after a PC reset, simply restore your backup and re-select your target folder once.
+          </p>
+        </div>
       </div>
 
       <!-- Turkish Guide Cards -->
@@ -1167,6 +1186,25 @@
           </p>
           <p>
             <strong>Başka profile / sayfaya geçme koruması:</strong> Tek dikkat etmeniz gereken şey, tarama aktifken o sekmede başka bir profile veya sayfaya tıklayıp çıkmamanızdır. Yanlışlıkla bir bağlantıya tıklarsanız XVault bunu engeller ve <em>"Sayfada Kal / Taramayı Durdur ve Git"</em> onay penceresi gösterir. (Yeni sekmede açmak için <code>Ctrl + Tık</code> güvenlidir; tarama bittikten sonra kuyruktaki indirmeler arka planda devam ettiği için sekmeyi kapatabilirsiniz.)
+          </p>
+        </div>
+
+        <div class="guide-card" style="grid-column: 1 / -1;">
+          <div class="guide-card-head">
+            <span class="guide-card-icon"><span class="icon icon-folder-open"></span></span>
+            <span>Doğrudan Klasöre Yaz, Kalıcı Klasör İzni & Sıfır Eklenti Çakışması</span>
+          </div>
+          <p>
+            <strong>Neden Doğrudan Klasöre Yaz?</strong> Tarayıcınızda başka indirici eklentiler (ör. Instagram veya video indiriciler) varsa Chrome'un standart indirme yöneticisinde eklentiler birbirinin klasör/dosya adını ezebilir. <strong>Ayarlar → İndirme Yöntemi → Doğrudan Klasöre Yaz</strong> seçeneğiyle XVault, Chrome File System Access API üzerinden doğrudan seçtiğiniz klasöre (<code>D:\</code> veya harici disk dahil) yazar — diğer eklentilerle <strong>%0 çakışma</strong> olur ve Chrome indirme geçmişiniz binlerce dosyayla şişmez.
+          </p>
+          <p>
+            <strong>İzni kalıcı yapmak:</strong> Hedef klasörü seçtiğinizde Chrome'un göstereceği erişim penceresinde <strong>"Her ziyarette izin ver"</strong> seçeneğini onaylayın. Böylece tarayıcıyı kapatıp açsanız bile klasör izni kalıcı olarak korunur.
+          </p>
+          <p>
+            <strong>İzin düşerse veya klasör taşınır/silinirse ne olur?</strong> XVault, tarayıcı açıldıktan kısa süre sonra (~30 sn) ve her indirme öncesinde seçili klasörü otomatik kontrol eder. Klasöre erişilemiyorsa veya izin düşmüşse XVault <strong>asla yanlış yere indirme yapmaz</strong>; kuyruğu otomatik duraklatır, eklenti simgesinde turuncu <code>!</code> rozeti ile masaüstü bildirimi gösterir ve Popup, Yan Panel ve Dashboard'da tek tıkla <strong>İzni Yenile</strong> / <strong>Hedef Klasör Seç</strong> butonlarını açar. İzin yenilendiğinde duraklatılmış indirmeler kaldığı yerden otomatik devam eder.
+          </p>
+          <p>
+            <strong>İndirilen dosyalara erişim & yedekleme:</strong> Doğrudan Klasöre Yaz modunda Tamamlandı listesindeki her öğede <strong>Yeni Sekmede Önizle</strong> (<code>↗</code>) ve <strong>Dosya Yolunu Kopyala</strong> (<code>📋</code>) butonları bulunur. Tüm klasör/dosya şablonları JSON yedeğine kaydedilir; PC formatı sonrası yedeği geri yüklediğinizde yalnızca hedef klasörünüzü tek seferlik yeniden seçmeniz yeterlidir.
           </p>
         </div>
       </div>

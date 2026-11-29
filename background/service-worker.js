@@ -367,6 +367,7 @@ async function handleMessage(message, sender) {
       if (result.queueRestored > 0) {
         await queueManager.setPausedFlag(true);
       }
+      await queueManager.checkDirectFolderHealth({ notify: false });
       await queueManager.broadcastState();
       // Refresh badges on all open X tabs
       const tabs = await chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });

@@ -15,6 +15,7 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 - **Bulk Download Profiles, Bookmarks & Likes:** Download an entire profile, your saved Bookmarks, or your Likes in the background — even while you switch tabs or minimize your browser.
 - **No Duplicates:** Remembers everything you have already downloaded and automatically skips duplicates. Choose **Only New** to grab just the latest posts, or **Full Profile** to archive everything.
 - **Clean Automatic Folders:** Organizes downloads neatly by username, and keeps your own **Bookmarks**, **Likes**, and **Posts** sorted in their own subfolders.
+- **Direct Folder Write (Zero Extension Conflict):** Optional File System Access API mode writes directly to any chosen folder (including `D:\` or external drives) without using Chrome's download manager — completely preventing conflicts with other downloader extensions and keeping Chrome's download history clean.
 - **Pause & Resume Anytime:** Pause large downloads whenever you want and pick up right where you left off — even after closing your browser.
 - **Easy Backup & Restore:** Automatically keeps a single backup file of your download history, queue, and settings so you can restore everything after a PC reset or on a new computer.
 - **Live Side Panel & Dashboard:** Monitor active downloads in real time, open finished files directly in your file explorer, customize file naming templates, and stay protected against accidentally leaving a page mid-scan.
@@ -46,6 +47,21 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 4. Enable **Developer mode** (top-right toggle).
 5. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 6. Open [x.com](https://x.com) (or refresh any open X tabs) — download icons and the **Bulk Download** button will appear automatically.
+
+---
+
+## Direct Folder Write & Folder Permissions
+
+If you have other downloader extensions installed (such as Instagram or video downloaders) that conflict with Chrome's download naming, or if you want to save directly to a custom drive (e.g. `D:\XVault`), enable **Direct Folder Write** in **Dashboard → Settings**:
+
+1. **Choose Target Folder:** Select **Direct Folder Write** in Settings (the folder picker opens automatically in your `Downloads` folder, or you can pick any folder/drive).
+2. **Make Permission Permanent:** When Chrome prompts for folder access, choose **"Allow on every visit"** so XVault retains write access across browser restarts.
+3. **Automatic Safety & Re-authorization:**
+   - XVault checks your target folder shortly after browser startup (~30 seconds) and before every download.
+   - If the folder is moved, deleted, unplugged, or if permission expires, XVault **never falls back to the wrong folder** — it automatically pauses the queue, shows an amber `!` badge and desktop notification, and displays a 1-click **Re-authorize Folder** / **Choose Folder** banner in the Popup, Side Panel, and Dashboard.
+   - Once re-authorized, paused downloads automatically resume where they left off.
+4. **Chrome Download History & Quick File Access:** Files saved in Direct Folder mode write directly to disk without cluttering `chrome://downloads`. Completed items in XVault's Side Panel and Dashboard provide **Open in New Tab** (`↗`) and **Copy File Path** (`📋`) buttons.
+5. **Backup & Restore Note:** All folder/filename templates and mode preferences are saved inside your JSON backup. After a PC reset or fresh browser install, restore your JSON backup and simply re-select your target folder once (Chrome does not allow exporting OS folder permission handles into JSON files).
 
 ---
 
