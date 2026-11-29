@@ -27,7 +27,7 @@ import {
   BACKUP_SCHEMA_VERSION
 } from '../shared/backup.js';
 import { compareVersions, evaluateSupportMilestone, isStoreManagedExtension } from '../shared/updater.js';
-import { resolveDirectRelativePath, isDownloadPathMismatched } from '../shared/fs-storage.js';
+import { resolveDirectRelativePath, isDownloadPathMismatched, buildCopyableFolderPath } from '../shared/fs-storage.js';
 
 test('manifest.json is valid and all referenced assets exist', () => {
   const manifestPath = path.resolve('manifest.json');
@@ -349,5 +349,19 @@ test('extension UI files contain no CSP-violating inline event handlers', () => 
       'C:\\Users\\user\\Downloads\\random_flattened_file.mp4'
     ),
     true
+  );
+
+  // Verify universal language-independent folder path builder for Copy Folder Path
+  assert.equal(
+    buildCopyableFolderPath('XVault/nasa/nasa_2026-11-29_123_01.mp4', { platform: 'Win32' }),
+    '%USERPROFILE%\\Downloads\\XVault\\nasa'
+  );
+  assert.equal(
+    buildCopyableFolderPath('Downloads/XVault/nasa/nasa_2026-11-29_123_01.mp4', { platform: 'Win32' }),
+    '%USERPROFILE%\\Downloads\\XVault\\nasa'
+  );
+  assert.equal(
+    buildCopyableFolderPath('XVault/nasa/nasa_2026-11-29_123_01.mp4', { platform: 'MacIntel' }),
+    '~/Downloads/XVault/nasa'
   );
 });

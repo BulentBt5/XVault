@@ -420,6 +420,29 @@ export async function writeTextToDirectFolder(
 }
 
 /**
+ * Build a cross-OS, language-independent containing folder path ready to paste into
+ * File Explorer (Windows: %USERPROFILE%\Downloads\...) or Finder/Terminal (macOS/Linux: ~/Downloads/...).
+ */
+export function buildCopyableFolderPath(relativeFilePath, { platform = '', customBasePath = '' } = {}) {
+  const norm = String(relativeFilePath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const lastSlash = norm.lastIndexOf('/');
+  let folderRel = lastSlash > 0 ? norm.slice(0, lastSlash) : norm;
+
+  // Avoid duplicating "Downloads/Downloads/..." if the user chose the Downloads folder itself
+  if (/^downloads(\/|$)/i.test(folderRel)) {
+    folderRel = folderRel.replace(/^downloads\/?/i, '');
+  }
+
+  const ua = platform || (typeof navigator !== 'undefined' ? `${navigator.platform || ''} ${navigator.userAgent || ''}` : '');
+  const isWin = /win/i.test(ua);
+  const sep = isWin ? '\\' : '/';
+  const base = (customBasePath || (isWin ? '%USERPROFILE%\\Downloads' : '~/Downloads')).replace(/[\\/]+$/, '');
+
+  if (!folderRel) return base;
+  return `${base}${sep}${folderRel.split('/').join(sep)}`;
+}
+
+/**
  * Open a file saved via Direct Folder Mode in a new browser tab using a temporary Blob URL.
  * Zero background overhead: reads the single file from disk only when clicked.
  */

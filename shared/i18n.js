@@ -336,8 +336,8 @@ export const MESSAGES = {
     dfConflictDesc: 'A download was saved outside its expected XVault subfolder (usually caused by another downloader extension). Switch to "Direct Folder Write" for 100% conflict-free downloads.',
     dfConflictBtn: 'Enable Direct Folder',
     tipPreviewLocalFile: 'Open saved file in a new tab',
-    tipCopyFilePath: 'Copy saved file path to clipboard',
-    toastPathCopied: 'File path copied ✓',
+    tipCopyFilePath: 'Copy folder path (paste into Explorer address bar)',
+    toastPathCopied: 'Folder path copied ✓ (Paste in Explorer)',
     toastFileNotFound: 'File could not be opened (moved, deleted, or folder permission needed).',
 
     // Content HUD
@@ -675,8 +675,8 @@ export const MESSAGES = {
     dfConflictDesc: 'Bir dosya beklenen XVault alt klasörünün dışına kaydedildi (genellikle başka bir indirici eklentiden kaynaklanır). Çakışmasız indirme için "Doğrudan Klasöre Yaz" moduna geçin.',
     dfConflictBtn: 'Doğrudan Klasöre Yaz\'ı Aç',
     tipPreviewLocalFile: 'Kaydedilen dosyayı yeni sekmede aç / önizle',
-    tipCopyFilePath: 'Kaydedilen dosya yolunu kopyala',
-    toastPathCopied: 'Dosya yolu kopyalandı ✓',
+    tipCopyFilePath: 'Klasör yolunu kopyala (Gezgin adres çubuğuna yapıştır)',
+    toastPathCopied: 'Klasör yolu kopyalandı ✓ (Gezgin\'e yapıştırın)',
     toastFileNotFound: 'Dosya açılamadı (taşınmış, silinmiş veya klasör izni gerekiyor).',
 
     // Content HUD

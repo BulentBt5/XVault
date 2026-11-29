@@ -1,6 +1,6 @@
 import { formatCompactCount, applyThemeToDocument } from '../shared/settings.js';
 import { resolveLanguage, t, applyI18nToDocument } from '../shared/i18n.js';
-import { pickAndSaveFolder, requestSavedFolderPermission, openDirectFileInNewTab } from '../shared/fs-storage.js';
+import { pickAndSaveFolder, requestSavedFolderPermission, openDirectFileInNewTab, buildCopyableFolderPath } from '../shared/fs-storage.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
@@ -273,7 +273,7 @@ elList.addEventListener('click', async (e) => {
     const filepath = row?.dataset.filepath;
     if (!filepath) return;
     try {
-      await navigator.clipboard.writeText(filepath.replace(/\//g, '\\'));
+      await navigator.clipboard.writeText(buildCopyableFolderPath(filepath));
       showToast(t('toastPathCopied', {}, activeLang), 'success');
     } catch {
       // ignore

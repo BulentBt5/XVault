@@ -11,7 +11,8 @@ import {
   pickAndSaveFolder,
   requestSavedFolderPermission,
   clearSavedFolderHandle,
-  openDirectFileInNewTab
+  openDirectFileInNewTab,
+  buildCopyableFolderPath
 } from '../shared/fs-storage.js';
 
 let activeLang = resolveLanguage('auto');
@@ -436,7 +437,7 @@ document.getElementById('queue-tbody').addEventListener('click', async (e) => {
     const filepath = row?.dataset.filepath;
     if (!filepath) return;
     try {
-      await navigator.clipboard.writeText(filepath.replace(/\//g, '\\'));
+      await navigator.clipboard.writeText(buildCopyableFolderPath(filepath));
       showToast(t('toastPathCopied', {}, activeLang), 'success');
     } catch {
       // ignore
