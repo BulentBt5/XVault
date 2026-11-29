@@ -163,6 +163,24 @@ function render(state) {
   } else if (elBackupReminder) {
     elBackupReminder.classList.remove('is-visible');
   }
+
+  // Gentle milestone Buy Me a Coffee card (hidden while update/backup banner is active to avoid clutter)
+  const elSup = document.getElementById('popup-support-reminder');
+  const elSupText = document.getElementById('popup-support-text');
+  const sup = state.supportReminder;
+  const hasOtherBanner = Boolean(state.updateInfo?.hasUpdate || state.whatsNew?.version || rem?.needed);
+  if (elSup && sup?.needed && !hasOtherBanner) {
+    elSup.classList.add('is-visible');
+    if (elSupText) {
+      elSupText.textContent = t(
+        'supportMilestoneShort',
+        { n: formatCompactCount(sup.totalDownloaded || sup.milestone) },
+        activeLang
+      );
+    }
+  } else if (elSup) {
+    elSup.classList.remove('is-visible');
+  }
 }
 
 btnTogglePause.addEventListener('click', async () => {
@@ -213,6 +231,16 @@ document.getElementById('popup-whats-new-btn')?.addEventListener('click', async 
   await sendMsg('DISMISS_WHATS_NEW');
   await sendMsg('OPEN_DASHBOARD', { view: 'guide' });
   window.close();
+});
+
+document.getElementById('popup-support-dismiss')?.addEventListener('click', async () => {
+  const milestone = currentState?.supportReminder?.milestone || 0;
+  await sendMsg('SUPPORT_REMINDER_ACTION', { action: 'dismiss', milestone });
+});
+
+document.getElementById('popup-support-link')?.addEventListener('click', () => {
+  const milestone = currentState?.supportReminder?.milestone || 0;
+  sendMsg('SUPPORT_REMINDER_ACTION', { action: 'click', milestone });
 });
 
 chrome.runtime.onMessage.addListener((msg) => {

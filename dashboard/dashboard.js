@@ -200,10 +200,14 @@ function renderState(state) {
   setCompact('ov-profiles', totalProf);
   setCompact('ov-skipped', sessionSkip);
 
-  // Update available banner
+  // Update available banner & store-managed build detection
   const updBox = document.getElementById('ov-update-banner');
   const updText = document.getElementById('ov-update-text');
   const updLink = document.getElementById('ov-update-link');
+  const btnCheckUpd = document.getElementById('btn-check-updates');
+  if (btnCheckUpd) {
+    btnCheckUpd.style.display = state.updateInfo?.storeManaged ? 'none' : '';
+  }
   if (updBox && state.updateInfo?.hasUpdate) {
     updBox.style.display = 'block';
     if (updText) updText.textContent = t('updAvailableShort', { v: state.updateInfo.latestVersion }, activeLang);
@@ -236,6 +240,23 @@ function renderState(state) {
     }
   } else if (remBox) {
     remBox.style.display = 'none';
+  }
+
+  // Gentle Buy Me a Coffee milestone banner (shown only when no other top banner is active)
+  const supBox = document.getElementById('ov-support-reminder');
+  const supText = document.getElementById('ov-support-text');
+  const hasOtherBanner = Boolean(state.updateInfo?.hasUpdate || state.whatsNew?.version || state.backupReminder?.needed);
+  if (supBox && state.supportReminder?.needed && !hasOtherBanner) {
+    supBox.style.display = 'block';
+    if (supText) {
+      supText.textContent = t(
+        'supportMilestoneLong',
+        { n: formatCompactCount(state.supportReminder.totalDownloaded || state.supportReminder.milestone) },
+        activeLang
+      );
+    }
+  } else if (supBox) {
+    supBox.style.display = 'none';
   }
   document.getElementById('ov-queue-status').textContent = state.isPaused
     ? t('statusPaused', {}, activeLang)
@@ -911,6 +932,16 @@ function initCustomSelects() {
 }
 
 initCustomSelects();
+
+document.getElementById('ov-support-dismiss')?.addEventListener('click', async () => {
+  const milestone = currentState?.supportReminder?.milestone || 0;
+  await sendMsg('SUPPORT_REMINDER_ACTION', { action: 'dismiss', milestone });
+});
+
+document.getElementById('ov-support-link')?.addEventListener('click', () => {
+  const milestone = currentState?.supportReminder?.milestone || 0;
+  sendMsg('SUPPORT_REMINDER_ACTION', { action: 'click', milestone });
+});
 
 // ============================================================
 // LIVE UPDATES & BOOT

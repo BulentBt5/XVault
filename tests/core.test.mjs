@@ -26,7 +26,7 @@ import {
   BACKUP_APP_ID,
   BACKUP_SCHEMA_VERSION
 } from '../shared/backup.js';
-import { compareVersions } from '../shared/updater.js';
+import { compareVersions, evaluateSupportMilestone, isStoreManagedExtension } from '../shared/updater.js';
 
 test('manifest.json is valid and all referenced assets exist', () => {
   const manifestPath = path.resolve('manifest.json');
@@ -275,6 +275,21 @@ test('validateBackupPayload accepts valid XVault backups and rejects invalid one
   assert.equal(resolveTheme('light'), 'light');
   assert.equal(resolveTheme('dark'), 'dark');
   assert.equal(DEFAULT_SETTINGS.theme, 'auto');
+
+  // Store-managed detection & gentle milestone support reminder
+  assert.equal(isStoreManagedExtension(), false);
+  const now = 1_700_000_000_000;
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(evaluateSupportMilestone(50, {}, now).needed, false);
+  assert.equal(evaluateSupportMilestone(120, {}, now).needed, true);
+  assert.equal(evaluateSupportMilestone(120, {}, now).milestone, 100);
+  // Dismissing 100 hides until next milestone AND 30-day cooldown
+  assert.equal(evaluateSupportMilestone(150, { lastDismissedMilestone: 100, lastDismissedAt: now - 40 * day }, now).needed, false);
+  assert.equal(evaluateSupportMilestone(550, { lastDismissedMilestone: 100, lastDismissedAt: now - 10 * day }, now).needed, false);
+  assert.equal(evaluateSupportMilestone(550, { lastDismissedMilestone: 100, lastDismissedAt: now - 35 * day }, now).needed, true);
+  // Clicking Buy Me a Coffee pauses for 90 days
+  assert.equal(evaluateSupportMilestone(2000, { lastDismissedMilestone: 500, lastDismissedAt: now - 40 * day, lastClickedAt: now - 40 * day }, now).needed, false);
+  assert.equal(evaluateSupportMilestone(2000, { lastDismissedMilestone: 500, lastDismissedAt: now - 95 * day, lastClickedAt: now - 95 * day }, now).needed, true);
 });
 
 test('extension UI files contain no CSP-violating inline event handlers', () => {

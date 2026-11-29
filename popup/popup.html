@@ -100,9 +100,71 @@
     .backup-reminder.is-visible {
       display: flex;
     }
+    .support-card {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.34);
+      color: #fde68a;
+      font-size: 11.5px;
+    }
+    .support-card.is-visible {
+      display: flex;
+    }
+    .support-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .support-dismiss {
+      background: transparent;
+      border: none;
+      color: inherit;
+      opacity: 0.75;
+      cursor: pointer;
+      padding: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .support-dismiss:hover {
+      opacity: 1;
+      background: rgba(245, 158, 11, 0.18);
+    }
+    .popup-support-footer {
+      margin-top: 8px;
+      text-align: center;
+    }
+    .popup-support-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fbbf24;
+      text-decoration: none;
+      opacity: 0.9;
+      transition: opacity 0.15s;
+    }
+    .popup-support-link:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
     :root[data-theme="light"] .kpi-val.c-green { color: #059669; }
     :root[data-theme="light"] .kpi-val.c-blue { color: #0284c7; }
     :root[data-theme="light"] .backup-reminder { color: #b45309; }
+    :root[data-theme="light"] .support-card { color: #92400e; background: rgba(245, 158, 11, 0.1); }
+    :root[data-theme="light"] .popup-support-link { color: #b45309; }
   </style>
 </head>
 <body>
@@ -160,6 +222,16 @@
     <span class="inline-icon-label"><span class="icon icon-info icon-sm"></span><span id="popup-reminder-text"></span></span>
   </div>
 
+  <div class="support-card" id="popup-support-reminder">
+    <div class="support-card-head">
+      <span class="inline-icon-label"><span class="icon icon-sparkles icon-sm"></span><span id="popup-support-text"></span></span>
+      <button type="button" class="support-dismiss" id="popup-support-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+    </div>
+    <a id="popup-support-link" href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" class="btn btn-warn btn-sm" style="width:100%; text-decoration:none;">
+      <span class="icon icon-sparkles icon-sm"></span> <span data-i18n="supportCoffeeBtn">Buy Me a Coffee</span>
+    </a>
+  </div>
+
   <div class="action-stack">
     <button class="btn btn-success" id="btn-quick-backup" data-i18n-title="tipQuickBackup">
       <span class="icon icon-hard-drive-download"></span> <span data-i18n="btnJsonBackup">Backup Download History (JSON)</span>
@@ -174,6 +246,11 @@
   <div class="backup-meta">
     <span><span data-i18n="lastBackup">Last Backup:</span> <strong id="last-backup-text">—</strong></span>
     <span id="tracked-profiles-text"></span>
+  </div>
+  <div class="popup-support-footer">
+    <a href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" class="popup-support-link" data-i18n-title="tipSupport">
+      <span class="icon icon-sparkles icon-sm"></span><span data-i18n="supportCoffeeBtn">Buy Me a Coffee</span>
+    </a>
   </div>
 
   <script type="module" src="popup.js"></script>

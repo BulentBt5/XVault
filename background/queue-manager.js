@@ -22,7 +22,7 @@ import {
 import { getSettings, saveSettings, buildDownloadFilename, sanitizePathSegment } from '../shared/settings.js';
 import { createBackupPayload, generateBackupFilename } from '../shared/backup.js';
 import { resolveLanguage, getCollectionFoldersForLang } from '../shared/i18n.js';
-import { getCachedUpdateInfo, getWhatsNewInfo } from '../shared/updater.js';
+import { getCachedUpdateInfo, getWhatsNewInfo, getSupportReminderInfo } from '../shared/updater.js';
 
 export class QueueManager {
   constructor(onStateChange) {
@@ -763,6 +763,8 @@ export class QueueManager {
       this.isPaused = true;
     }
 
+    const supportReminder = await getSupportReminderInfo(stats.totalDownloaded || 0);
+
     return {
       isPaused: this.isPaused,
       activeCount: this.activeDownloads.size,
@@ -773,6 +775,7 @@ export class QueueManager {
         newSinceLastBackup,
         daysSinceBackup: Number.isFinite(daysSinceBackup) ? Math.floor(daysSinceBackup) : null
       },
+      supportReminder,
       stats,
       settings,
       updateInfo,

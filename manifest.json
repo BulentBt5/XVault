@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "XVault",
-  "version": "1.9.9",
+  "version": "1.10.0",
   "description": "__MSG_extDescription__",
   "permissions": [
     "downloads",
@@ -18,8 +18,7 @@
     "https://x.com/*",
     "https://twitter.com/*",
     "https://pbs.twimg.com/*",
-    "https://video.twimg.com/*",
-    "https://api.github.com/*"
+    "https://video.twimg.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js",

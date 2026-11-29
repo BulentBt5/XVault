@@ -26,7 +26,9 @@ import {
   checkForUpdates,
   dismissUpdateVersion,
   recordWhatsNew,
-  dismissWhatsNew
+  dismissWhatsNew,
+  isStoreManagedExtension,
+  recordSupportAction
 } from '../shared/updater.js';
 
 const queueManager = new QueueManager(updateExtensionBadge);
@@ -56,17 +58,21 @@ if (chrome.downloads?.onDeterminingFilename) {
   });
 }
 
-// Track extension updates for one-time "What's New" banner & schedule delayed (7 min) + 12h GitHub release checks
+// Track extension updates for one-time "What's New" banner & schedule delayed (7 min) + 12h GitHub release checks (non-store builds only)
 chrome.runtime.onInstalled.addListener((details) => {
   if (details?.reason === 'update' && details.previousVersion) {
     recordWhatsNew(details.previousVersion).then(() => queueManager.broadcastState()).catch(() => {});
   }
-  chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
+  if (!isStoreManagedExtension()) {
+    chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
+  }
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  // Delay first check by 7 minutes so browser startup stays lightweight and uncluttered
-  chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
+  if (!isStoreManagedExtension()) {
+    // Delay first check by 7 minutes so browser startup stays lightweight and uncluttered
+    chrome.alarms?.create('xvault_update_check', { delayInMinutes: 7, periodInMinutes: 720 });
+  }
 });
 
 // Keep-alive & periodic update check alarm handler
@@ -342,6 +348,12 @@ async function handleMessage(message, sender) {
       await dismissWhatsNew();
       await queueManager.broadcastState();
       return { dismissed: true };
+    }
+
+    case 'SUPPORT_REMINDER_ACTION': {
+      await recordSupportAction(payload?.action || 'dismiss', payload?.milestone || 0);
+      await queueManager.broadcastState();
+      return { ok: true };
     }
 
     default:

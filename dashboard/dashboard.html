@@ -627,6 +627,8 @@
     :root[data-theme="light"] #ov-total { color: #059669 !important; }
     :root[data-theme="light"] #ov-queued { color: #0284c7 !important; }
     :root[data-theme="light"] #ov-skipped { color: #d97706 !important; }
+    :root[data-theme="light"] #ov-support-text,
+    :root[data-theme="light"] #ov-reminder-text { color: #92400e !important; }
   </style>
 </head>
 <body>
@@ -727,6 +729,19 @@
             <span id="ov-reminder-text"></span>
           </div>
           <button class="btn btn-warn btn-sm" id="ov-reminder-btn"><span class="icon icon-save icon-sm"></span> <span data-i18n="backupNow">Backup Now</span></button>
+        </div>
+      </div>
+
+      <div id="ov-support-reminder" class="card" style="display:none; margin-bottom:16px; border-color:rgba(245,158,11,0.38); background:rgba(245,158,11,0.09); padding:12px 16px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div class="inline-icon-label" style="color:#fde68a; font-size:13px; font-weight:600;">
+            <span class="icon icon-sparkles"></span>
+            <span id="ov-support-text"></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <a class="btn btn-warn btn-sm" id="ov-support-link" href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"><span class="icon icon-sparkles icon-sm"></span> <span data-i18n="supportCoffeeBtn">Buy Me a Coffee</span></a>
+            <button type="button" class="btn-icon-box" id="ov-support-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+          </div>
         </div>
       </div>
 
@@ -1218,7 +1233,18 @@
         <div data-lang-only="en">
           <div class="changelog-item">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.9.9</span>
+              <span class="pill pill-running">v1.10.0</span>
+              <span>Chrome Web Store Compatibility & Gentle Buy Me a Coffee Support</span>
+            </div>
+            <ul class="changelog-list">
+              <li>Added automatic Chrome Web Store / Edge Add-ons build detection (<code>update_url</code>): store-installed builds rely on native browser auto-updates and hide manual GitHub update prompts, while manual GitHub installs continue checking GitHub Releases automatically.</li>
+              <li>Removed unnecessary <code>https://api.github.com/*</code> host permission from <code>manifest.json</code> for a cleaner, minimal permission footprint.</li>
+              <li>Added a subtle <strong>Buy Me a Coffee</strong> link in the Popup footer and a gentle, dismissible milestone support banner (100 / 500 / 1.5K / 5K+ downloads, max once per 30 days) inside Popup and Dashboard.</li>
+            </ul>
+          </div>
+          <div class="changelog-item">
+            <div class="changelog-ver">
+              <span class="pill pill-idle">v1.9.9</span>
               <span>Per-Browser Live Backup Files (Multi-Browser Safety)</span>
             </div>
             <ul class="changelog-list">
@@ -1498,7 +1524,18 @@
         <div data-lang-only="tr">
         <div class="changelog-item">
           <div class="changelog-ver">
-            <span class="pill pill-running">v1.9.9</span>
+            <span class="pill pill-running">v1.10.0</span>
+            <span>Chrome Web Mağazası Uyumluluğu & Nazik Buy Me a Coffee Destek Kartı</span>
+          </div>
+          <ul class="changelog-list">
+            <li>Otomatik Chrome Web Mağazası / Edge Eklentileri algılama (<code>update_url</code>) eklendi: mağazadan kurulan sürümlerde güncellemeler tamamen tarayıcı tarafından otomatik yapılır ve manuel GitHub güncelleme uyarıları gizlenir; GitHub'dan manuel kuranlarda ise GitHub Releases denetimi aynen devam eder.</li>
+            <li>Daha sade ve minimal izin listesi için <code>manifest.json</code> dosyasındaki gereksiz <code>https://api.github.com/*</code> host izni kaldırıldı.</li>
+            <li>Popup alt kısmına sade bir <strong>Buy Me a Coffee</strong> bağlantısı ve yüksek indirme kilometre taşlarında (100 / 500 / 1.5K / 5K+ medya, en sık 30 günde bir) tek tıkla kapatılabilen nazik destek kartı eklendi.</li>
+          </ul>
+        </div>
+        <div class="changelog-item">
+          <div class="changelog-ver">
+            <span class="pill pill-idle">v1.9.9</span>
             <span>Tarayıcıya Özel Tek Yedek Dosyası (Çoklu Tarayıcı Koruması)</span>
           </div>
           <ul class="changelog-list">
