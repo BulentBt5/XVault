@@ -120,9 +120,29 @@ document.getElementById('ov-update-dismiss')?.addEventListener('click', async ()
 document.getElementById('ov-whats-new-dismiss')?.addEventListener('click', async () => {
   await sendMsg('DISMISS_WHATS_NEW');
 });
-document.getElementById('ov-whats-new-btn')?.addEventListener('click', async () => {
-  await sendMsg('DISMISS_WHATS_NEW');
+function scrollToChangelog(targetVersion = '') {
   switchView('guide');
+  setTimeout(() => {
+    const verNorm = targetVersion ? (String(targetVersion).startsWith('v') ? String(targetVersion) : `v${targetVersion}`) : '';
+    const langBlock = document.querySelector(`#guide-changelog [data-lang-only="${activeLang}"]`) || document.getElementById('guide-changelog');
+    const verEl = verNorm && langBlock ? langBlock.querySelector(`.changelog-item[data-version="${verNorm}"]`) : null;
+    const anchor = verEl || document.getElementById('guide-changelog');
+    if (anchor) {
+      anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const prevBg = anchor.style.background;
+      anchor.style.transition = 'background-color 0.35s ease';
+      anchor.style.background = 'rgba(56, 189, 248, 0.14)';
+      setTimeout(() => {
+        anchor.style.background = prevBg;
+      }, 1400);
+    }
+  }, 80);
+}
+
+document.getElementById('ov-whats-new-btn')?.addEventListener('click', async () => {
+  const ver = currentState?.whatsNew?.version || '';
+  await sendMsg('DISMISS_WHATS_NEW');
+  scrollToChangelog(ver);
 });
 document.getElementById('btn-check-updates')?.addEventListener('click', async () => {
   const btn = document.getElementById('btn-check-updates');
@@ -145,12 +165,17 @@ document.getElementById('btn-check-updates')?.addEventListener('click', async ()
   }
 });
 
-// Support deep-link hash navigation (e.g. dashboard.html#guide or #settings)
+// Support deep-link hash navigation (e.g. dashboard.html#guide, #guide:changelog, #guide:changelog:v1.11.2, #settings)
 function applyHashView() {
   if (!window.location.hash) return;
-  const targetView = window.location.hash.replace(/^#/, '');
-  if (document.getElementById(`view-${targetView}`)) {
-    switchView(targetView);
+  const raw = window.location.hash.replace(/^#/, '');
+  if (raw === 'guide:changelog' || raw.startsWith('guide:changelog:')) {
+    const ver = raw.startsWith('guide:changelog:') ? raw.slice('guide:changelog:'.length) : '';
+    scrollToChangelog(ver);
+    return;
+  }
+  if (document.getElementById(`view-${raw}`)) {
+    switchView(raw);
   }
 }
 applyHashView();

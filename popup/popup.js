@@ -275,8 +275,9 @@ btnOpenDashboard.addEventListener('click', async () => {
 });
 
 document.getElementById('popup-whats-new-btn')?.addEventListener('click', async () => {
+  const ver = currentState?.whatsNew?.version || '';
   await sendMsg('DISMISS_WHATS_NEW');
-  await sendMsg('OPEN_DASHBOARD', { view: 'guide' });
+  await sendMsg('OPEN_DASHBOARD', { view: ver ? `guide:changelog:v${ver}` : 'guide:changelog' });
   window.close();
 });
 
