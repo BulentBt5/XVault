@@ -2,6 +2,7 @@
 
 A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-resolution photos**, **highest-bitrate MP4 videos**, and **GIFs** from X (Twitter) — individually or in bulk across full profiles, **Bookmarks**, and **Likes**.
 
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/nphengmnaekbfoemdmamoffnnpenpgmj)
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-38bdf8?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-English%20%7C%20T%C3%BCrk%C3%A7e-10b981?style=flat-square)
 ![License](https://img.shields.io/badge/License-GPLv3-818cf8?style=flat-square)
@@ -39,7 +40,13 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 
 ---
 
-## Installation (Manual / GitHub Release)
+## Installation
+
+### Option 1: Chrome Web Store (Recommended)
+
+Install directly with automatic browser updates from the [**Chrome Web Store**](https://chromewebstore.google.com/detail/nphengmnaekbfoemdmamoffnnpenpgmj) (works on Chrome, Edge, Brave, and Opera).
+
+### Option 2: Manual / GitHub Release
 
 1. Go to the [**Releases**](https://github.com/BulentBt5/XVault/releases/latest) page and download the latest `XVault-v*.zip` archive.
 2. Extract the ZIP file to a permanent folder on your computer.
