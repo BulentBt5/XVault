@@ -21,10 +21,27 @@ function openFsDB() {
         db.createObjectStore(FS_STORE_NAME, { keyPath: 'key' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        fsDbPromise = null;
+      };
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        fsDbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => {
       fsDbPromise = null;
       reject(req.error);
+    };
+    req.onblocked = () => {
+      fsDbPromise = null;
     };
   });
   return fsDbPromise;

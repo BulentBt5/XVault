@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="TW" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 550 550">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#Adsız_degrade_25);
+      }
+
+      .cls-2 {
+        fill: #fff;
+      }
+
+      .cls-3 {
+        fill: url(#Yeni_Degrade_Renk_Örneği_1);
+      }
+    </style>
+    <linearGradient id="Yeni_Degrade_Renk_Örneği_1" data-name="Yeni Degrade Renk Örneği 1" x1="280.47" y1="1.05" x2="269.53" y2="548.95" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6ac4f8"/>
+      <stop offset="1" stop-color="#4b89db"/>
+    </linearGradient>
+    <linearGradient id="Adsız_degrade_25" data-name="Adsız degrade 25" x1="278.7" y1="89.78" x2="271.3" y2="460.22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6ac4f8"/>
+      <stop offset=".62" stop-color="#559ce4"/>
+      <stop offset="1" stop-color="#4b89db"/>
+    </linearGradient>
+  </defs>
+  <path class="cls-3" d="M318.58,4.39c-82.89-12.91-160.89,11.87-218.57,59.52h0c21.15,21.15,53.34,26.94,80.24,13.87,28.63-13.92,60.79-21.77,94.75-21.77,121.01,0,218.99,98.32,218.99,218.99,0,34.04-7.85,66.54-21.99,95.44-12.98,26.51-7.13,58.34,13.74,79.21h0c47.05-56.45,71.7-131.9,60.64-213-16.07-117.79-110.34-213.96-227.8-232.25ZM253.18,492.94c-93.16-8.95-172.66-79.09-192.14-170.63-10.46-49.14-4.13-96.67,14.52-137.51,12.3-26.94,5.86-58.69-15.08-79.63h0C22.99,151.94.99,210.75,1,275.06c.03,140.27,110.6,261.33,250.39,272.95,73.36,6.1,141.36-16.51,193.79-58.15h0c-21.42-21.42-53.73-27.17-81.36-14.76-33.23,14.92-70.85,21.66-110.64,17.84Z"/>
+  <circle class="cls-1" cx="275" cy="275" r="185.26"/>
+  <g>
+    <rect class="cls-2" x="254.81" y="109.42" width="39.31" height="306.24" rx=".57" ry=".57"/>
+    <rect class="cls-2" x="234.8" y="345.08" width="175.9" height="39.31" rx=".57" ry=".57" transform="translate(-163.37 335.05) rotate(-45)"/>
+    <rect class="cls-2" x="207.05" y="278.08" width="39.31" height="174.38" rx=".57" ry=".57" transform="translate(-191.88 267.29) rotate(-45)"/>
+  </g>
+</svg>

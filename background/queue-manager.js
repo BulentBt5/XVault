@@ -29,6 +29,7 @@ import {
   writeTextToDirectFolder,
   isDownloadPathMismatched
 } from '../shared/fs-storage.js';
+import { addDiagLog } from '../shared/logger.js';
 
 export class QueueManager {
   constructor(onStateChange) {
@@ -62,32 +63,104 @@ export class QueueManager {
     this.lastAutoBackupAttemptAt = 0;
     this.broadcastTimer = null;
     this.lastBroadcastAt = 0;
-    this.bulkScanState = {
-      active: false,
-      paused: false,
-      tabId: null,
-      username: null,
-      mode: 'all', // 'all' | 'new_only'
-      scannedCount: 0,
-      queuedCount: 0,
-      skippedCount: 0
-    };
+    this.bulkScans = new Map(); // tabId -> { tabId, active, paused, username, mode, scannedCount, queuedCount, skippedCount, updatedAt }
     this.initialized = false;
+    this.initPromise = null;
+    this.pendingProcessTrigger = false;
+    this._enqueueChain = Promise.resolve();
+  }
+
+  get bulkScanState() {
+    return this.getBulkScanSummary();
+  }
+
+  getActiveBulkScans() {
+    return Array.from(this.bulkScans.values()).filter((s) => s && s.active);
+  }
+
+  getBulkScanSummary() {
+    const activeScans = this.getActiveBulkScans();
+    if (activeScans.length === 0) {
+      return {
+        active: false,
+        paused: false,
+        tabId: null,
+        activeCount: 0,
+        username: null,
+        mode: 'all',
+        scannedCount: 0,
+        queuedCount: 0,
+        skippedCount: 0
+      };
+    }
+    if (activeScans.length === 1) {
+      return { ...activeScans[0], activeCount: 1 };
+    }
+    const primary = activeScans[0];
+    return {
+      active: true,
+      paused: activeScans.every((s) => s.paused),
+      tabId: primary.tabId,
+      activeCount: activeScans.length,
+      username: `${primary.username} (+${activeScans.length - 1})`,
+      mode: primary.mode || 'all',
+      scannedCount: activeScans.reduce((sum, s) => sum + (Number(s.scannedCount) || 0), 0),
+      queuedCount: activeScans.reduce((sum, s) => sum + (Number(s.queuedCount) || 0), 0),
+      skippedCount: activeScans.reduce((sum, s) => sum + (Number(s.skippedCount) || 0), 0)
+    };
   }
 
   async init() {
     if (this.initialized) return;
-    this.initialized = true;
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this._doInit()
+      .then(() => {
+        this.initialized = true;
+      })
+      .catch((err) => {
+        this.initPromise = null;
+        throw err;
+      });
+    return this.initPromise;
+  }
 
+  async _doInit() {
     // Recover any items that were 'downloading' before service worker/browser restart
     const items = await getAllQueueItems();
     let hasPausedOrPending = false;
+    let hasLiveDownloading = false;
+    const completedDuringSleep = [];
+
     for (const item of items) {
       if (item.status === 'downloading') {
-        item.status = 'paused';
-        item.downloadId = null;
-        await putQueueItem(item);
-        hasPausedOrPending = true;
+        let recovered = false;
+        if (item.downloadId && typeof chrome !== 'undefined' && chrome.downloads?.search) {
+          try {
+            const [dlInfo] = await chrome.downloads.search({ id: item.downloadId });
+            if (dlInfo?.state === 'in_progress') {
+              this.activeDownloads.set(item.downloadId, item.mediaKey);
+              if (dlInfo.paused) {
+                item.status = 'paused';
+                await putQueueItem(item);
+                hasPausedOrPending = true;
+              } else {
+                hasLiveDownloading = true;
+              }
+              recovered = true;
+            } else if (dlInfo?.state === 'complete') {
+              completedDuringSleep.push(item);
+              recovered = true;
+            }
+          } catch {
+            // Fall through to pause recovery
+          }
+        }
+        if (!recovered) {
+          item.status = 'paused';
+          item.downloadId = null;
+          await putQueueItem(item);
+          hasPausedOrPending = true;
+        }
       } else if (item.status === 'paused') {
         hasPausedOrPending = true;
       }
@@ -95,21 +168,28 @@ export class QueueManager {
 
     // Restore persisted pause flag, keeping it strictly in sync with actual paused items
     const hasPending = items.some((i) => i.status === 'pending');
-    if (!hasPausedOrPending && !hasPending) {
+    if (!hasPausedOrPending && !hasPending && !hasLiveDownloading) {
       await this.setPausedFlag(false);
-    } else if (hasPausedOrPending && !hasPending) {
+    } else if (hasPausedOrPending && !hasPending && !hasLiveDownloading) {
       // Only paused items remain (e.g. after extension reload/restart mid-download) -> must show Resume!
       await this.setPausedFlag(true);
     } else if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       const stored = await chrome.storage.local.get('xvault_queue_paused');
       if (typeof stored.xvault_queue_paused === 'boolean') {
         this.isPaused = stored.xvault_queue_paused;
-      } else if (hasPausedOrPending) {
+      } else if (hasPausedOrPending && !hasLiveDownloading) {
         this.isPaused = true;
       }
     }
 
     await this.checkDirectFolderHealth({ notify: false });
+    this.initialized = true;
+
+    for (const item of completedDuringSleep) {
+      await this.checkStandardModePathConflict(item.downloadId, item);
+      await this.finalizeCompletedItem(item);
+    }
+
     await this.broadcastState();
   }
 
@@ -184,7 +264,7 @@ export class QueueManager {
 
     chrome.notifications.create(`xvault_folder_issue_${now}`, {
       type: 'basic',
-      iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+      iconUrl: chrome.runtime.getURL('assets/icons/128.png'),
       title,
       message,
       priority: 2
@@ -199,6 +279,13 @@ export class QueueManager {
       checkedAt: Date.now()
     };
     this.pausedForFolderIssue = true;
+    addDiagLog({
+      level: 'warn',
+      source: 'FS',
+      code: 'FOLDER_UNAVAILABLE',
+      message: `Direct folder unavailable (${status})`,
+      details: { status, folderName: this.directFolderState.folderName }
+    }).catch(() => {});
     this.notifyDirectFolderIssue(status, this.directFolderState.folderName, cfg);
     await this.pauseQueue();
   }
@@ -222,8 +309,16 @@ export class QueueManager {
 
   /**
    * Add one or more media items to the download queue with duplicate filtering.
+   * Serialized so concurrent multi-tab enqueues never race on the same mediaKey.
    */
-  async enqueueItems(items, { forceRedownload = false, autoStart = true } = {}) {
+  enqueueItems(items, options = {}) {
+    const run = () => this._enqueueItemsSerial(items, options);
+    const next = this._enqueueChain.then(run, run);
+    this._enqueueChain = next.catch(() => {});
+    return next;
+  }
+
+  async _enqueueItemsSerial(items, { forceRedownload = false, autoStart = true, sourceTabId = null } = {}) {
     await this.init();
     // If paused flag was stale while no items were actually paused, clear it so new downloads start immediately
     await this.resetPauseIfQueueEmpty();
@@ -231,9 +326,15 @@ export class QueueManager {
     let added = 0;
     let skipped = 0;
     let filteredOut = 0;
+    const seenInBatch = new Set();
 
     for (const raw of items) {
       if (!raw || !raw.mediaKey || !raw.url) continue;
+      if (seenInBatch.has(raw.mediaKey)) {
+        skipped++;
+        continue;
+      }
+      seenInBatch.add(raw.mediaKey);
 
       // Filter by media type unless forced single download
       if (!forceRedownload && settings.mediaTypes && settings.mediaTypes[raw.mediaType] === false) {
@@ -274,6 +375,7 @@ export class QueueManager {
         collectionType: raw.collectionType || null,
         collectionOwner: raw.collectionOwner || null,
         pageLang: raw.pageLang || null,
+        sourceTabId: typeof sourceTabId === 'number' ? sourceTabId : null,
         filename: buildDownloadFilename(raw, settings),
         status: this.isPaused ? 'paused' : 'pending',
         downloadId: null,
@@ -298,8 +400,13 @@ export class QueueManager {
    * Process pending items respecting concurrency and delay settings.
    */
   async processQueue() {
-    if (this.isProcessing || this.isPaused) return;
+    if (this.isPaused) return;
+    if (this.isProcessing) {
+      this.pendingProcessTrigger = true;
+      return;
+    }
     this.isProcessing = true;
+    this.pendingProcessTrigger = false;
 
     try {
       while (!this.isPaused) {
@@ -337,6 +444,10 @@ export class QueueManager {
       this.isProcessing = false;
       this.updateKeepAliveAlarm();
       await this.broadcastState();
+      if (this.pendingProcessTrigger && !this.isPaused) {
+        this.pendingProcessTrigger = false;
+        this.processQueue();
+      }
     }
   }
 
@@ -368,9 +479,13 @@ export class QueueManager {
         throw new Error(isTr ? 'İndirme başlatılamadı.' : 'Could not start download.');
       }
 
-      item.downloadId = downloadId;
       this.activeDownloads.set(downloadId, item.mediaKey);
-      await putQueueItem(item);
+      // Guard against ultra-fast completion/cancellation having already updated IndexedDB
+      const latest = await getQueueItem(item.mediaKey);
+      if (latest && latest.status === 'downloading') {
+        latest.downloadId = downloadId;
+        await putQueueItem(latest);
+      }
     } catch (err) {
       const isTr = resolveLanguage(settings.language) === 'tr';
       item.status = 'failed';
@@ -378,6 +493,14 @@ export class QueueManager {
       item.downloadId = null;
       this.sessionStats.sessionFailed++;
       await putQueueItem(item);
+      addDiagLog({
+        level: 'error',
+        source: 'QUEUE',
+        code: 'DOWNLOAD_START_FAILED',
+        message: item.error,
+        tabId: item.sourceTabId ?? null,
+        details: { mediaKey: item.mediaKey, mediaType: item.mediaType, username: item.username, filename: targetFilename }
+      }).catch(() => {});
     }
   }
 
@@ -407,6 +530,15 @@ export class QueueManager {
       });
 
       this.activeDirectDownloads.delete(item.mediaKey);
+      if (controller.signal.aborted) {
+        this.updateKeepAliveAlarm();
+        return;
+      }
+      const existing = await getQueueItem(item.mediaKey);
+      if (!existing) {
+        this.updateKeepAliveAlarm();
+        return;
+      }
       item.filename = written.writtenPath || targetFilename;
       item.downloadId = null;
       await this.finalizeCompletedItem(item);
@@ -439,6 +571,14 @@ export class QueueManager {
         latest.downloadId = null;
         this.sessionStats.sessionFailed++;
         await putQueueItem(latest);
+        addDiagLog({
+          level: 'error',
+          source: 'FS',
+          code: 'DIRECT_DOWNLOAD_FAILED',
+          message: latest.error,
+          tabId: latest.sourceTabId ?? null,
+          details: { mediaKey: latest.mediaKey, mediaType: latest.mediaType, username: latest.username }
+        }).catch(() => {});
       }
 
       await this.resetPauseIfQueueEmpty();
@@ -558,12 +698,19 @@ export class QueueManager {
           actualPath: dlInfo.filename,
           detectedAt: Date.now()
         };
+        addDiagLog({
+          level: 'warn',
+          source: 'QUEUE',
+          code: 'PATH_CONFLICT',
+          message: 'Another extension overrode download folder path',
+          details: { expectedPath: item.filename, actualPath: dlInfo.filename }
+        }).catch(() => {});
         if (!this.conflictNotifiedSession && chrome.notifications?.create) {
           this.conflictNotifiedSession = true;
           const isTr = resolveLanguage(settings.language) === 'tr';
           chrome.notifications.create(`xvault_conflict_hint_${Date.now()}`, {
             type: 'basic',
-            iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+            iconUrl: chrome.runtime.getURL('assets/icons/128.png'),
             title: isTr ? 'XVault — Klasör Çakışması Algılandı' : 'XVault — Folder Conflict Detected',
             message: isTr
               ? 'Başka bir eklenti XVault klasör yolunu ezdi. Çakışmasız indirme için "Doğrudan Klasöre Yaz" modunu açmak üzere tıklayın.'
@@ -585,6 +732,7 @@ export class QueueManager {
    * Handle chrome.downloads.onChanged events
    */
   async handleDownloadDelta(delta) {
+    await this.init();
     let mediaKey = this.activeDownloads.get(delta.id);
     let item = mediaKey ? await getQueueItem(mediaKey) : null;
 
@@ -618,6 +766,14 @@ export class QueueManager {
         item.downloadId = null;
         this.sessionStats.sessionFailed++;
         await putQueueItem(item);
+        addDiagLog({
+          level: 'error',
+          source: 'QUEUE',
+          code: 'DOWNLOAD_INTERRUPTED',
+          message: `Chrome download interrupted: ${reason}`,
+          tabId: item.sourceTabId ?? null,
+          details: { mediaKey, mediaType: item.mediaType, username: item.username, reason }
+        }).catch(() => {});
       }
 
       await this.resetPauseIfQueueEmpty();
@@ -673,7 +829,7 @@ export class QueueManager {
               : `Successfully downloaded ${count} media items ✓`;
           chrome.notifications.create(`xvault_done_${Date.now()}`, {
             type: 'basic',
-            iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+            iconUrl: chrome.runtime.getURL('assets/icons/128.png'),
             title: lang === 'tr' ? 'XVault — İndirme Tamamlandı' : 'XVault — Download Complete',
             message: msg
           });
@@ -709,7 +865,7 @@ export class QueueManager {
             const lang = resolveLanguage(settings.language);
             chrome.notifications.create(`xvault_autobackup_${Date.now()}`, {
               type: 'basic',
-              iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+              iconUrl: chrome.runtime.getURL('assets/icons/128.png'),
               title: lang === 'tr' ? 'XVault — Veritabanı Yedeği Güncellendi' : 'XVault — Database Backup Updated',
               message:
                 lang === 'tr'
@@ -771,10 +927,12 @@ export class QueueManager {
       }
     }
 
-    // Also pause bulk scanner if active
-    if (this.bulkScanState.active && !this.bulkScanState.paused && this.bulkScanState.tabId) {
-      this.bulkScanState.paused = true;
-      chrome.tabs.sendMessage(this.bulkScanState.tabId, { type: 'BULK_SCAN_PAUSE' }).catch(() => {});
+    // Also pause all active bulk scanners
+    for (const scan of this.bulkScans.values()) {
+      if (scan.active && !scan.paused && scan.tabId) {
+        scan.paused = true;
+        chrome.tabs.sendMessage(scan.tabId, { type: 'BULK_SCAN_PAUSE' }).catch(() => {});
+      }
     }
 
     this.updateKeepAliveAlarm();
@@ -822,10 +980,12 @@ export class QueueManager {
       }
     }
 
-    // Resume bulk scanner if it was paused
-    if (this.bulkScanState.active && this.bulkScanState.paused && this.bulkScanState.tabId) {
-      this.bulkScanState.paused = false;
-      chrome.tabs.sendMessage(this.bulkScanState.tabId, { type: 'BULK_SCAN_RESUME' }).catch(() => {});
+    // Resume all paused bulk scanners
+    for (const scan of this.bulkScans.values()) {
+      if (scan.active && scan.paused && scan.tabId) {
+        scan.paused = false;
+        chrome.tabs.sendMessage(scan.tabId, { type: 'BULK_SCAN_RESUME' }).catch(() => {});
+      }
     }
 
     await this.broadcastState();
@@ -920,9 +1080,114 @@ export class QueueManager {
     await this.broadcastState();
   }
 
-  updateBulkScanState(patch) {
-    this.bulkScanState = { ...this.bulkScanState, ...patch };
+  updateBulkScanState(patch, tabId = null) {
+    const resolvedTabId =
+      typeof tabId === 'number'
+        ? tabId
+        : typeof patch?.tabId === 'number'
+        ? patch.tabId
+        : null;
+
+    if (patch?.active === false) {
+      if (resolvedTabId !== null) {
+        this.bulkScans.delete(resolvedTabId);
+      } else {
+        this.bulkScans.clear();
+      }
+    } else if (resolvedTabId !== null) {
+      const prev = this.bulkScans.get(resolvedTabId) || {
+        tabId: resolvedTabId,
+        active: true,
+        paused: false,
+        username: null,
+        mode: 'all',
+        scannedCount: 0,
+        queuedCount: 0,
+        skippedCount: 0
+      };
+      this.bulkScans.set(resolvedTabId, {
+        ...prev,
+        ...patch,
+        tabId: resolvedTabId,
+        active: true,
+        updatedAt: Date.now()
+      });
+    }
+
+    this.updateKeepAliveAlarm();
     this.scheduleBroadcast();
+  }
+
+  handleTabRemoved(tabId) {
+    if (typeof tabId !== 'number') return;
+    if (this.bulkScans.delete(tabId)) {
+      this.updateKeepAliveAlarm();
+      this.scheduleBroadcast();
+    }
+  }
+
+  handleTabContentInit(tabId) {
+    if (typeof tabId !== 'number') return;
+    if (this.bulkScans.delete(tabId)) {
+      this.updateKeepAliveAlarm();
+      this.scheduleBroadcast();
+    }
+  }
+
+  async hasOtherActiveWork(excludeTabId) {
+    for (const scan of this.bulkScans.values()) {
+      if (scan.active && !scan.paused && scan.tabId !== excludeTabId) {
+        return true;
+      }
+    }
+    const items = await getAllQueueItems();
+    for (const item of items) {
+      if (['pending', 'downloading'].includes(item.status) && item.sourceTabId !== excludeTabId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async computePerTabQueueStats() {
+    const map = new Map();
+    const items = await getAllQueueItems();
+    for (const item of items) {
+      const tid = item.sourceTabId;
+      if (typeof tid !== 'number') continue;
+      let entry = map.get(tid);
+      if (!entry) {
+        entry = { remaining: 0, downloading: 0, completed: 0, failed: 0, total: 0 };
+        map.set(tid, entry);
+      }
+      if (item.status === 'downloading') {
+        entry.downloading++;
+        entry.remaining++;
+      } else if (item.status === 'pending' || item.status === 'paused') {
+        entry.remaining++;
+      } else if (item.status === 'completed') {
+        entry.completed++;
+      } else if (item.status === 'failed') {
+        entry.failed++;
+      }
+      entry.total++;
+    }
+    return map;
+  }
+
+  async getTabQueueStatus(tabId) {
+    if (typeof tabId !== 'number') {
+      return { remaining: 0, downloading: 0, completed: 0, total: 0, isPaused: Boolean(this.isPaused) };
+    }
+    const perTab = await this.computePerTabQueueStats();
+    const entry = perTab.get(tabId) || { remaining: 0, downloading: 0, completed: 0, failed: 0, total: 0 };
+    return {
+      remaining: entry.remaining,
+      downloading: entry.downloading,
+      completed: entry.completed,
+      total: entry.total,
+      isPaused: Boolean(this.isPaused)
+    };
   }
 
   scheduleBroadcast(delayMs = 250) {
@@ -942,14 +1207,15 @@ export class QueueManager {
 
   updateKeepAliveAlarm() {
     if (typeof chrome === 'undefined' || !chrome.alarms) return;
-    if (!this.isPaused && (this.getActiveCount() > 0 || this.bulkScanState.active)) {
+    const hasActiveScan = this.getActiveBulkScans().some((s) => !s.paused);
+    if (!this.isPaused && (this.getActiveCount() > 0 || hasActiveScan)) {
       chrome.alarms.create('xvault_keepalive', { periodInMinutes: 0.4 });
     } else {
       chrome.alarms.clear('xvault_keepalive');
     }
   }
 
-  async getSnapshot() {
+  async getSnapshot({ forTabId = null } = {}) {
     const [
       stats,
       settings,
@@ -996,6 +1262,7 @@ export class QueueManager {
     }
 
     const supportReminder = await getSupportReminderInfo(stats.totalDownloaded || 0);
+    const tabQueue = typeof forTabId === 'number' ? await this.getTabQueueStatus(forTabId) : null;
 
     return {
       isPaused: this.isPaused,
@@ -1004,7 +1271,9 @@ export class QueueManager {
       pausedForFolderIssue: this.pausedForFolderIssue,
       filenameConflictState: { ...this.filenameConflictState },
       sessionStats: { ...this.sessionStats },
-      bulkScanState: { ...this.bulkScanState },
+      bulkScanState: this.getBulkScanSummary(),
+      bulkScans: this.getActiveBulkScans(),
+      ...(tabQueue ? { tabQueue } : {}),
       backupReminder: {
         needed: needsBackupReminder,
         newSinceLastBackup,
@@ -1028,22 +1297,29 @@ export class QueueManager {
       });
     }
 
-    // Push lightweight queue status to open X/Twitter tabs for the floating HUD status indicator & progress bar
+    // Push per-tab isolated queue status to open X/Twitter tabs so an active download
+    // in Tab A never hijacks or locks the HUD / profile button in idle Tab B.
     if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
       const q = snapshot.stats?.queueStats || {};
-      const remaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
-      const completed = q.completed || 0;
-      const total = remaining + completed + (q.failed || 0);
+      const globalRemaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
+      const globalCompleted = q.completed || 0;
+      const globalTotal = globalRemaining + globalCompleted + (q.failed || 0);
+      const perTab = await this.computePerTabQueueStats();
+
       chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] }, (tabs) => {
         for (const tab of tabs || []) {
+          const own = perTab.get(tab.id) || { remaining: 0, downloading: 0, completed: 0, total: 0 };
           chrome.tabs
             .sendMessage(tab.id, {
               type: 'QUEUE_PROGRESS_NOTIFY',
               payload: {
-                remaining,
-                downloading: q.downloading || 0,
-                completed,
-                total,
+                remaining: own.remaining,
+                downloading: own.downloading,
+                completed: own.completed,
+                total: own.total,
+                globalRemaining,
+                globalCompleted,
+                globalTotal,
                 isPaused: Boolean(snapshot.isPaused)
               }
             })

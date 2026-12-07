@@ -66,20 +66,27 @@ export async function getSettings() {
   };
 }
 
-export async function saveSettings(partial) {
-  const current = await getSettings();
-  const next = {
-    ...current,
-    ...partial,
-    mediaTypes: {
-      ...current.mediaTypes,
-      ...(partial.mediaTypes || {})
+let _saveSettingsChain = Promise.resolve();
+
+export function saveSettings(partial) {
+  const run = async () => {
+    const current = await getSettings();
+    const next = {
+      ...current,
+      ...partial,
+      mediaTypes: {
+        ...current.mediaTypes,
+        ...(partial?.mediaTypes || {})
+      }
+    };
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      await chrome.storage.local.set({ xvault_settings: next });
     }
+    return next;
   };
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    await chrome.storage.local.set({ xvault_settings: next });
-  }
-  return next;
+  const nextPromise = _saveSettingsChain.then(run, run);
+  _saveSettingsChain = nextPromise.catch(() => {});
+  return nextPromise;
 }
 
 /**

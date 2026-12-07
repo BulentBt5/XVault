@@ -28,6 +28,8 @@ import {
 } from '../shared/backup.js';
 import { compareVersions, evaluateSupportMilestone, isStoreManagedExtension } from '../shared/updater.js';
 import { resolveDirectRelativePath, isDownloadPathMismatched, buildCopyableFolderPath } from '../shared/fs-storage.js';
+import { QueueManager } from '../background/queue-manager.js';
+import { sanitizeDiagValue, buildDiagnosticReport } from '../shared/logger.js';
 
 test('manifest.json is valid and all referenced assets exist', () => {
   const manifestPath = path.resolve('manifest.json');
@@ -364,4 +366,106 @@ test('extension UI files contain no CSP-violating inline event handlers', () => 
     buildCopyableFolderPath('XVault/nasa/nasa_2026-11-29_123_01.mp4', { platform: 'MacIntel' }),
     '~/Downloads/XVault/nasa'
   );
+});
+
+test('workspace contains no Chrome-illegal system files (desktop.ini, Thumbs.db, .DS_Store)', () => {
+  const illegalNames = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
+  const found = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.git' || entry.name === 'node_modules') continue;
+      const full = path.join(dir, entry.name);
+      if (illegalNames.has(entry.name.toLowerCase())) {
+        found.push(full);
+      }
+      if (entry.isDirectory()) walk(full);
+    }
+  }
+  walk(path.resolve('.'));
+  assert.deepEqual(found, [], `Illegal Chrome extension files found: ${found.join(', ')}`);
+});
+
+test('QueueManager isolates per-tab bulk scans without cross-tab interference', () => {
+  const qm = new QueueManager();
+  // Prevent broadcastState from touching IndexedDB in Node test env
+  qm.scheduleBroadcast = () => {};
+  qm.updateKeepAliveAlarm = () => {};
+
+  qm.updateBulkScanState({ active: true, paused: false, username: 'alice', scannedCount: 10, queuedCount: 5, skippedCount: 2 }, 101);
+  qm.updateBulkScanState({ active: true, paused: false, username: 'bob', scannedCount: 20, queuedCount: 8, skippedCount: 1 }, 102);
+
+  assert.equal(qm.getActiveBulkScans().length, 2);
+  const summaryBoth = qm.bulkScanState;
+  assert.equal(summaryBoth.active, true);
+  assert.equal(summaryBoth.activeCount, 2);
+  assert.equal(summaryBoth.scannedCount, 30);
+  assert.equal(summaryBoth.queuedCount, 13);
+  assert.equal(summaryBoth.skippedCount, 3);
+
+  // Closing Tab 101 must NOT affect Tab 102
+  qm.handleTabRemoved(101);
+  assert.equal(qm.getActiveBulkScans().length, 1);
+  assert.equal(qm.bulkScanState.active, true);
+  assert.equal(qm.bulkScanState.tabId, 102);
+  assert.equal(qm.bulkScanState.username, 'bob');
+
+  // Hard reload of Tab 102 cleans up Tab 102
+  qm.handleTabContentInit(102);
+  assert.equal(qm.getActiveBulkScans().length, 0);
+  assert.equal(qm.bulkScanState.active, false);
+});
+
+test('Diagnostic logger sanitizes sensitive tokens and builds GitHub-ready bug reports', () => {
+  const sanitized = sanitizeDiagValue({
+    authorization: 'Bearer SECRET_TOKEN_123',
+    'x-csrf-token': 'abc123csrf',
+    cookie: 'ct0=secret_ct0_val; auth_token=xyz',
+    note: 'Failed with Bearer AAA.BBB.CCC and ct0=deadbeef',
+    username: 'nasa'
+  });
+
+  assert.equal(sanitized.authorization, '[REDACTED]');
+  assert.equal(sanitized['x-csrf-token'], '[REDACTED]');
+  assert.equal(sanitized.cookie, '[REDACTED]');
+  assert.equal(sanitized.username, 'nasa');
+  assert.equal(sanitized.note.includes('AAA.BBB.CCC'), false);
+  assert.equal(sanitized.note.includes('deadbeef'), false);
+
+  const { jsonReport, markdown, issueUrl } = buildDiagnosticReport({
+    snapshot: {
+      isPaused: false,
+      activeCount: 1,
+      directFolderState: { status: 'granted', folderName: 'MyPrivateFolder' },
+      bulkScans: [{ tabId: 42, username: 'secret_user', paused: false }],
+      stats: { totalDownloaded: 120, queueStats: { pending: 2, downloading: 1, failed: 1, completed: 5 } },
+      settings: { downloadMode: 'direct_folder', scanEngine: 'hybrid', concurrency: 2 },
+      queueItems: [{ mediaKey: '123_456', mediaType: 'video', username: 'secret_user', status: 'failed', error: 'HTTP 403 on C:\\Users\\bulen\\Downloads\\file.mp4' }]
+    },
+    logs: [
+      {
+        id: '1',
+        ts: Date.now(),
+        level: 'error',
+        source: 'FS',
+        code: 'DIRECT_DOWNLOAD_FAILED',
+        message: 'Failed for @secret_user (contact@example.com) at C:\\Users\\bulen\\XVault',
+        tabId: 42,
+        details: { username: 'secret_user', pathname: '/secret_user/media' }
+      }
+    ],
+    userNote: 'Video failed on https://x.com/secret_user/media'
+  });
+
+  assert.equal(jsonReport.app, 'XVault');
+  assert.equal(jsonReport.privacyRedacted, true);
+  assert.equal(jsonReport.logSummary.errors, 1);
+  assert.equal(jsonReport.recentFailedItems.length, 1);
+  assert.equal(markdown.includes('secret_user'), false, 'Real username must be anonymized in report');
+  assert.equal(markdown.includes('bulen'), false, 'OS user path must be anonymized in report');
+  assert.equal(markdown.includes('contact@example.com'), false, 'Email must be anonymized in report');
+  assert.equal(markdown.includes('MyPrivateFolder'), false, 'Custom folder name must not leak in report');
+  assert.ok(markdown.includes('DIRECT_DOWNLOAD_FAILED'));
+  assert.ok(markdown.includes('@user_1'));
+  assert.ok(markdown.includes('C:\\Users\\<USER>'));
+  assert.ok(issueUrl && issueUrl.startsWith('https://github.com/BulentBt5/XVault/issues/new?'));
 });

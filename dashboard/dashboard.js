@@ -14,6 +14,7 @@ import {
   openDirectFileInNewTab,
   buildCopyableFolderPath
 } from '../shared/fs-storage.js';
+import { buildDiagnosticReport, DIAG_LOGS_KEY } from '../shared/logger.js';
 
 let activeLang = resolveLanguage('auto');
 applyI18nToDocument(activeLang);
@@ -27,7 +28,17 @@ let pendingImportData = null;
 
 function sendMsg(type, payload = {}) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type, payload }, (res) => resolve(res || { ok: false }));
+    try {
+      chrome.runtime.sendMessage({ type, payload }, (res) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(res || { ok: false });
+      });
+    } catch (err) {
+      resolve({ ok: false, error: err?.message || String(err) });
+    }
   });
 }
 
@@ -105,6 +116,7 @@ function switchView(viewName) {
   if (viewName === 'history') loadHistory();
   if (viewName === 'profiles') loadProfiles();
   if (viewName === 'settings') populateSettingsForm();
+  if (viewName === 'dev') loadDevConsole();
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -172,6 +184,12 @@ function applyHashView() {
   if (raw === 'guide:changelog' || raw.startsWith('guide:changelog:')) {
     const ver = raw.startsWith('guide:changelog:') ? raw.slice('guide:changelog:'.length) : '';
     scrollToChangelog(ver);
+    return;
+  }
+  if (raw === 'dev') {
+    const navDev = document.getElementById('nav-dev-console');
+    if (navDev) navDev.style.display = '';
+    switchView('dev');
     return;
   }
   if (document.getElementById(`view-${raw}`)) {
@@ -1185,11 +1203,298 @@ document.getElementById('ov-support-link')?.addEventListener('click', () => {
 });
 
 // ============================================================
+// DEVELOPER CONSOLE (5x Click on Version Number)
+// ============================================================
+let devLogsCache = [];
+let devModeEnabled = false;
+
+function setDevNavVisibility(visible) {
+  devModeEnabled = Boolean(visible);
+  const navBtn = document.getElementById('nav-dev-console');
+  if (navBtn) navBtn.style.display = devModeEnabled ? '' : 'none';
+}
+
+function updateDevErrorBadge() {
+  const badge = document.getElementById('nav-dev-error-count');
+  if (!badge) return;
+  const errCount = devLogsCache.filter((l) => l.level === 'error').length;
+  if (errCount > 0) {
+    badge.style.display = '';
+    badge.textContent = formatCompactCount(errCount);
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+if (versionEl) {
+  let verClickCount = 0;
+  let verClickTimer = null;
+  versionEl.addEventListener('click', async () => {
+    verClickCount++;
+    if (verClickTimer) clearTimeout(verClickTimer);
+    if (verClickCount >= 5) {
+      verClickCount = 0;
+      const alreadyOpen = devModeEnabled;
+      await sendMsg('SET_DEV_MODE', { enabled: true });
+      setDevNavVisibility(true);
+      switchView('dev');
+      showToast(t(alreadyOpen ? 'devToastAlreadyOpen' : 'devToastUnlocked', {}, activeLang), 'success');
+      return;
+    }
+    const remaining = 5 - verClickCount;
+    if (verClickCount >= 2 && remaining > 0) {
+      showToast(t('devToastStepsLeft', { n: remaining }, activeLang), 'info');
+    }
+    verClickTimer = setTimeout(() => {
+      verClickCount = 0;
+    }, 2500);
+  });
+}
+
+async function loadDevConsole() {
+  const res = await sendMsg('GET_DIAG_LOGS');
+  if (res?.ok && res.data) {
+    devLogsCache = Array.isArray(res.data.logs) ? res.data.logs : [];
+    if (res.data.devMode) setDevNavVisibility(true);
+  }
+  updateDevErrorBadge();
+  renderDevConsole();
+}
+
+function renderDevConsole() {
+  const totalEl = document.getElementById('dev-kpi-total');
+  const errEl = document.getElementById('dev-kpi-errors');
+  const warnEl = document.getElementById('dev-kpi-warns');
+  const scanEl = document.getElementById('dev-kpi-scans');
+
+  const errors = devLogsCache.filter((l) => l.level === 'error').length;
+  const warns = devLogsCache.filter((l) => l.level === 'warn').length;
+  const activeScans = currentState?.bulkScans || [];
+
+  if (totalEl) totalEl.textContent = formatCompactCount(devLogsCache.length);
+  if (errEl) errEl.textContent = formatCompactCount(errors);
+  if (warnEl) warnEl.textContent = formatCompactCount(warns);
+  if (scanEl) scanEl.textContent = formatCompactCount(activeScans.length);
+
+  // Live System Snapshot
+  const snapGrid = document.getElementById('dev-snapshot-grid');
+  if (snapGrid && currentState) {
+    const q = currentState.stats?.queueStats || {};
+    const cfg = currentState.settings || {};
+    const df = currentState.directFolderState || {};
+    const scanDesc =
+      activeScans.length > 0
+        ? activeScans.map((s) => `@${s.username} (tab ${s.tabId}${s.paused ? ', paused' : ''})`).join(', ')
+        : '—';
+    const cells = [
+      ['Version', `v${chrome.runtime?.getManifest?.().version || '?'}`],
+      ['Download Mode', cfg.downloadMode || 'standard'],
+      ['Direct Folder', `${df.status || 'inactive'}${df.folderName ? ` (${df.folderName})` : ''}`],
+      ['Scan Engine', `${cfg.scanEngine || 'hybrid'} · speed=${cfg.autoScrollSpeed || 'normal'}`],
+      ['Queue', `pending=${q.pending || 0} · dl=${q.downloading || 0} · paused=${q.paused || 0} · failed=${q.failed || 0}`],
+      ['Path Conflict', currentState.filenameConflictState?.detected ? 'DETECTED' : 'None'],
+      ['Active Tab Scans', scanDesc]
+    ];
+    snapGrid.innerHTML = cells
+      .map(
+        ([k, v]) => `
+          <div class="dev-kv">
+            <div class="dev-kv-lbl">${escapeHtml(k)}</div>
+            <div class="dev-kv-val">${escapeHtml(v)}</div>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  // Filtered Log List
+  const listEl = document.getElementById('dev-log-list');
+  if (!listEl) return;
+
+  const levelFilter = document.getElementById('dev-filter-level')?.value || 'all';
+  const sourceFilter = document.getElementById('dev-filter-source')?.value || 'all';
+  const query = (document.getElementById('dev-filter-search')?.value || '').trim().toLowerCase();
+
+  const filtered = devLogsCache
+    .slice()
+    .reverse()
+    .filter((entry) => {
+      if (levelFilter !== 'all' && entry.level !== levelFilter) return false;
+      if (sourceFilter !== 'all' && entry.source !== sourceFilter) return false;
+      if (query) {
+        const hay = `${entry.source} ${entry.code} ${entry.message} ${entry.details ? JSON.stringify(entry.details) : ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-state"><div class="empty-state-title">${escapeHtml(t('devEmptyLogs', {}, activeLang))}</div></div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .slice(0, 200)
+    .map((entry) => {
+      const timeStr = new Date(entry.ts).toLocaleTimeString();
+      const pillCls = entry.level === 'error' ? 'pill-failed' : entry.level === 'warn' ? 'pill-paused' : 'pill-idle';
+      const tabBadge = entry.tabId !== null ? `<span class="pill pill-idle">tab:${escapeHtml(String(entry.tabId))}</span>` : '';
+      const detailsHtml = entry.details
+        ? `<pre class="dev-log-details">${escapeHtml(JSON.stringify(entry.details))}</pre>`
+        : '';
+      return `
+        <div class="dev-log-row is-${escapeHtml(entry.level)}">
+          <div class="dev-log-head">
+            <span class="dev-log-time">${escapeHtml(timeStr)}</span>
+            <span class="pill ${pillCls}">${escapeHtml(entry.level.toUpperCase())}</span>
+            <span class="pill pill-running">${escapeHtml(entry.source)}</span>
+            ${tabBadge}
+            <span class="dev-log-code">${escapeHtml(entry.code)}</span>
+          </div>
+          <div class="dev-log-msg">${escapeHtml(entry.message)}</div>
+          ${detailsHtml}
+        </div>
+      `;
+    })
+    .join('');
+}
+
+let generatedReportBundle = null;
+
+function getCurrentDiagnosticBundle() {
+  const userNote = document.getElementById('dev-user-note')?.value?.trim() || '';
+  return buildDiagnosticReport({
+    snapshot: currentState,
+    logs: devLogsCache,
+    userNote
+  });
+}
+
+function hideGeneratedReportPanel() {
+  generatedReportBundle = null;
+  document.getElementById('dev-report-panel')?.classList.remove('is-visible');
+}
+
+document.getElementById('dev-generate-report')?.addEventListener('click', async () => {
+  await loadDevConsole();
+  generatedReportBundle = getCurrentDiagnosticBundle();
+  const panel = document.getElementById('dev-report-panel');
+  const preview = document.getElementById('dev-report-preview');
+  const pill = document.getElementById('dev-report-meta-pill');
+  if (preview) preview.textContent = generatedReportBundle.markdown;
+  if (pill) {
+    const sum = generatedReportBundle.jsonReport?.logSummary || {};
+    pill.textContent = `${sum.total || 0} log · ${sum.errors || 0} err · ${sum.warnings || 0} warn`;
+  }
+  if (panel) {
+    panel.classList.add('is-visible');
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  showToast(t('devToastReportReady', {}, activeLang), 'success');
+});
+
+document.getElementById('dev-close-report-panel')?.addEventListener('click', hideGeneratedReportPanel);
+
+document.getElementById('dev-report-issue')?.addEventListener('click', async () => {
+  const bundle = generatedReportBundle || getCurrentDiagnosticBundle();
+  try {
+    await navigator.clipboard.writeText(bundle.markdown);
+  } catch {
+    // ignore clipboard fallback
+  }
+  if (bundle.issueUrl) {
+    window.open(bundle.issueUrl, '_blank', 'noopener,noreferrer');
+    showToast(t('devToastIssueOpened', {}, activeLang), 'success');
+  } else {
+    showToast(t('devToastReportCopied', {}, activeLang), 'success');
+  }
+});
+
+document.getElementById('dev-copy-report')?.addEventListener('click', async () => {
+  const bundle = generatedReportBundle || getCurrentDiagnosticBundle();
+  try {
+    await navigator.clipboard.writeText(bundle.markdown);
+    showToast(t('devToastReportCopied', {}, activeLang), 'success');
+  } catch {
+    showToast('Clipboard error', 'error');
+  }
+});
+
+document.getElementById('dev-download-json')?.addEventListener('click', async () => {
+  const bundle = generatedReportBundle || getCurrentDiagnosticBundle();
+  const blob = new Blob([JSON.stringify(bundle.jsonReport, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `xvault-diagnostics-${dateTag}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  showToast(t('devToastJsonDownloaded', {}, activeLang), 'success');
+});
+
+document.getElementById('dev-self-test')?.addEventListener('click', async () => {
+  const res = await sendMsg('RUN_DIAG_SELF_TEST');
+  await loadDevConsole();
+  if (res?.ok && res.data) {
+    showToast(
+      t(
+        'devToastSelfTestOk',
+        {
+          tabs: res.data.openXTabs ?? 0,
+          mode: res.data.downloadMode || 'standard',
+          folder: res.data.directFolderStatus || 'inactive'
+        },
+        activeLang
+      ),
+      'info'
+    );
+  }
+});
+
+document.getElementById('dev-clear-logs')?.addEventListener('click', async () => {
+  await sendMsg('CLEAR_DIAG_LOGS');
+  devLogsCache = [];
+  hideGeneratedReportPanel();
+  updateDevErrorBadge();
+  renderDevConsole();
+  showToast(t('devToastLogsCleared', {}, activeLang), 'info');
+});
+
+document.getElementById('dev-hide-console')?.addEventListener('click', async () => {
+  await sendMsg('SET_DEV_MODE', { enabled: false });
+  setDevNavVisibility(false);
+  switchView('overview');
+  showToast(t('devToastHidden', {}, activeLang), 'info');
+});
+
+document.getElementById('dev-refresh-logs')?.addEventListener('click', loadDevConsole);
+document.getElementById('dev-filter-level')?.addEventListener('change', renderDevConsole);
+document.getElementById('dev-filter-source')?.addEventListener('change', renderDevConsole);
+document.getElementById('dev-filter-search')?.addEventListener('input', renderDevConsole);
+
+if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !changes[DIAG_LOGS_KEY]?.newValue) return;
+    devLogsCache = Array.isArray(changes[DIAG_LOGS_KEY].newValue) ? changes[DIAG_LOGS_KEY].newValue : [];
+    updateDevErrorBadge();
+    if (document.getElementById('view-dev')?.classList.contains('is-active')) {
+      renderDevConsole();
+    }
+  });
+}
+
+// ============================================================
 // LIVE UPDATES & BOOT
 // ============================================================
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATE_UPDATED') {
     renderState(msg.payload);
+    if (document.getElementById('view-dev')?.classList.contains('is-active')) {
+      renderDevConsole();
+    }
   }
 });
 
@@ -1197,5 +1502,16 @@ sendMsg('GET_STATE').then((res) => {
   if (res.ok) {
     renderState(res.data);
     populateSettingsForm();
+  }
+});
+
+sendMsg('GET_DIAG_LOGS').then((res) => {
+  if (res?.ok && res.data) {
+    devLogsCache = Array.isArray(res.data.logs) ? res.data.logs : [];
+    if (res.data.devMode) setDevNavVisibility(true);
+    updateDevErrorBadge();
+    if (document.getElementById('view-dev')?.classList.contains('is-active')) {
+      renderDevConsole();
+    }
   }
 });

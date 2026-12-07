@@ -24,6 +24,28 @@ const elReminderText = document.getElementById('popup-reminder-text');
 
 if (elPopupVersion && typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
   elPopupVersion.textContent = `v${chrome.runtime.getManifest().version}`;
+  elPopupVersion.style.cursor = 'pointer';
+  elPopupVersion.style.userSelect = 'none';
+  let verClickCount = 0;
+  let verClickTimer = null;
+  elPopupVersion.addEventListener('click', async () => {
+    verClickCount++;
+    if (verClickTimer) clearTimeout(verClickTimer);
+    if (verClickCount >= 5) {
+      verClickCount = 0;
+      await sendMsg('SET_DEV_MODE', { enabled: true });
+      await sendMsg('OPEN_DASHBOARD', { view: 'dev' });
+      window.close();
+      return;
+    }
+    const remaining = 5 - verClickCount;
+    if (verClickCount >= 2 && remaining > 0) {
+      showToast(t('devToastStepsLeft', { n: remaining }, activeLang), 'info');
+    }
+    verClickTimer = setTimeout(() => {
+      verClickCount = 0;
+    }, 2500);
+  });
 }
 
 let currentState = null;
@@ -37,9 +59,17 @@ if (typeof chrome !== 'undefined' && chrome.windows?.getCurrent) {
 
 function sendMsg(type, payload = {}) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type, payload }, (res) => {
-      resolve(res || { ok: false });
-    });
+    try {
+      chrome.runtime.sendMessage({ type, payload }, (res) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(res || { ok: false });
+      });
+    } catch (err) {
+      resolve({ ok: false, error: err?.message || String(err) });
+    }
   });
 }
 

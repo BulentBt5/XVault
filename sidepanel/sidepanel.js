@@ -28,7 +28,17 @@ let activeFilter = 'active';
 
 function sendMsg(type, payload = {}) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type, payload }, (res) => resolve(res || { ok: false }));
+    try {
+      chrome.runtime.sendMessage({ type, payload }, (res) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(res || { ok: false });
+      });
+    } catch (err) {
+      resolve({ ok: false, error: err?.message || String(err) });
+    }
   });
 }
 

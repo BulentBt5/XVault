@@ -240,7 +240,7 @@
     edgeTabEl?.classList.toggle('is-light', light);
   }
 
-  // Sync language & theme preferences from settings on load
+  // Sync language & theme preferences from settings on load and live on changes
   sendMsg('GET_SETTINGS').then((res) => {
     if (res?.ok && res.data) {
       if (res.data.language) hudLangPref = res.data.language;
@@ -248,6 +248,24 @@
       applyHudTheme();
     }
   });
+
+  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'local' || !changes.xvault_settings?.newValue) return;
+      const next = changes.xvault_settings.newValue;
+      const prevLang = hudLangPref;
+      const prevTheme = hudThemePref;
+      if (next.language) hudLangPref = next.language;
+      if (next.theme) hudThemePref = next.theme;
+      if (hudThemePref !== prevTheme) {
+        applyHudTheme();
+      }
+      if (hudLangPref !== prevLang) {
+        updateAllTweetButtonsState();
+        if (hudEl) renderBulkHud();
+      }
+    });
+  }
 
   // Compact number formatter (YouTube style: 999 -> 999, 1250 -> 1.2K, 1500000 -> 1.5M, 1000000000 -> 1B)
   function formatCompactCount(n) {
@@ -334,15 +352,14 @@
       if (s.settings?.language) hudLangPref = s.settings.language;
       if (s.settings?.theme) hudThemePref = s.settings.theme;
       applyHudTheme();
-      const q = s.stats?.queueStats || {};
-      const remaining = (q.pending || 0) + (q.downloading || 0) + (q.paused || 0);
-      const completed = q.completed || 0;
+      // Use strictly per-tab queue status so downloads running in Tab A never hijack Tab B's HUD
+      const tq = s.tabQueue || { remaining: 0, downloading: 0, completed: 0, total: 0, isPaused: Boolean(s.isPaused) };
       queueStatus = {
-        remaining,
-        downloading: q.downloading || 0,
-        completed,
-        total: remaining + completed + (q.failed || 0),
-        isPaused: Boolean(s.isPaused)
+        remaining: Number(tq.remaining) || 0,
+        downloading: Number(tq.downloading) || 0,
+        completed: Number(tq.completed) || 0,
+        total: Number(tq.total) || 0,
+        isPaused: Boolean(tq.isPaused)
       };
       updateHudStatusUI();
     }
@@ -374,6 +391,13 @@
 
     if (msg.type === 'API_FALLBACK') {
       if (!bulk.active || bulk.activeMethod !== 'api') return;
+      sendMsg('LOG_DIAG_EVENT', {
+        level: 'warn',
+        source: 'API',
+        code: 'API_FALLBACK',
+        message: `Fast API fallback triggered (${msg.reason || 'UNKNOWN'})`,
+        details: { reason: msg.reason || 'UNKNOWN', scanEngine: bulk.scanEngine, contextKind: bulk.contextKind, username: bulk.username }
+      });
       if (bulk.scanEngine === 'hybrid') {
         bulk.activeMethod = 'scroll';
         startScrollLoop(bulk.lastSettings || {});
@@ -387,23 +411,29 @@
     if (msg.type !== 'MEDIA_BATCH') return;
 
     const items = Array.isArray(msg.items) ? msg.items : [];
+    const capturedPath = (msg.capturedPath || window.location.pathname || '').toLowerCase();
     const affectedTweetIds = new Set();
     const bulkBatch = [];
 
-    for (const item of items) {
-      if (!item || !item.tweetId || !item.mediaKey) continue;
+    for (const rawItem of items) {
+      if (!rawItem || !rawItem.tweetId || !rawItem.mediaKey) continue;
+      const item = { ...rawItem, _capturedPath: capturedPath };
       const list = tweetMediaCache.get(item.tweetId) || [];
       if (!list.some((x) => x.mediaKey === item.mediaKey)) {
         list.push(item);
         list.sort((a, b) => (a.mediaIndex ?? 0) - (b.mediaIndex ?? 0));
         cacheTweetMedia(item.tweetId, list);
+      } else {
+        // Refresh _capturedPath so revisiting a tweet on a collection/profile page recognizes it
+        const existing = list.find((x) => x.mediaKey === item.mediaKey);
+        if (existing) existing._capturedPath = capturedPath;
       }
       affectedTweetIds.add(item.tweetId);
 
       // If bulk scan is running for this profile, collect into a single batch.
       // In API mode, only ingest batches from our API pagination runner so manual user scrolling
       // up/down on the page can NEVER interfere with scan order or consecutiveKnown threshold.
-      if (bulk.active && !bulk.paused && (bulk.activeMethod !== 'api' || msg.fromApiRunner)) {
+      if (bulk.active && !bulk.paused && !bulk.stopping && (bulk.activeMethod !== 'api' || msg.fromApiRunner)) {
         bulkBatch.push(item);
       }
     }
@@ -738,6 +768,13 @@
     }
 
     if (items.length === 0) {
+      sendMsg('LOG_DIAG_EVENT', {
+        level: 'warn',
+        source: 'CONTENT',
+        code: 'MEDIA_NOT_READY',
+        message: `Single tweet media not ready for tweet ${tweetId}`,
+        details: { tweetId, pathname: window.location.pathname }
+      });
       showToast(getHudDict().toastMediaNotReady, 'warn');
       return;
     }
@@ -788,6 +825,13 @@
         showToast(L.toastAlreadyDone, 'info');
       }
     } else {
+      sendMsg('LOG_DIAG_EVENT', {
+        level: 'error',
+        source: 'CONTENT',
+        code: 'ENQUEUE_FAILED',
+        message: res?.error || 'Could not enqueue single tweet media',
+        details: { tweetId, itemCount: items.length }
+      });
       showToast(L.toastEnqueueErr, 'error');
     }
 
@@ -1318,7 +1362,9 @@
 
     bulk.active = true;
     bulk.paused = false;
+    bulk.stopping = false;
     bulk.finishedSession = false;
+    bulk.scanStartPath = window.location.pathname.toLowerCase();
     bulk.scanEngine = settings.scanEngine || 'hybrid';
     bulk.lastSettings = settings;
     bulk.activeMethod = null;
@@ -1332,12 +1378,22 @@
 
     renderBulkHud();
     syncBulkStateToBackground();
+    sendMsg('LOG_DIAG_EVENT', {
+      level: 'info',
+      source: 'CONTENT',
+      code: 'BULK_SCAN_START',
+      message: `Bulk scan started for ${bulk.contextLabel || bulk.username}`,
+      details: { contextKind: bulk.contextKind, mode: bulk.mode, scanEngine: bulk.scanEngine, pathname: bulk.scanStartPath }
+    });
 
-    // First process any media already cached in memory for this profile in a single batch
+    // First process only media captured on the CURRENT page path so Home timeline / other profiles never leak in
+    const currentPath = bulk.scanStartPath;
     const initialCached = [];
     for (const items of tweetMediaCache.values()) {
       for (const item of items) {
-        initialCached.push(item);
+        if (item._capturedPath === currentPath) {
+          initialCached.push(item);
+        }
       }
     }
     if (initialCached.length > 0) {
@@ -1475,6 +1531,12 @@
       toEnqueue.push(item);
     }
 
+    if (hitDupStop) {
+      // Immediately block any further batches from slipping in while ENQUEUE_MEDIA is in flight
+      bulk.stopping = true;
+      window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_STOP' }, '*');
+    }
+
     if (toEnqueue.length > 0) {
       const res = await sendMsg('ENQUEUE_MEDIA', { items: toEnqueue, forceRedownload: false });
       if (res?.ok && res.data) {
@@ -1496,8 +1558,9 @@
     bulk.paused = true;
     window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_PAUSE' }, '*');
     renderBulkHud();
-    syncBulkStateToBackground();
-    sendMsg('PAUSE_QUEUE');
+    syncBulkStateToBackground(true);
+    // Pause global queue only if no other X tab is actively scanning/downloading
+    sendMsg('PAUSE_QUEUE', { onlyIfSoleTab: true });
     showToast(getHudDict().toastPaused, 'info', 'bulk-status');
   }
 
@@ -1506,8 +1569,8 @@
     bulk.paused = false;
     window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_RESUME' }, '*');
     renderBulkHud();
-    syncBulkStateToBackground();
-    sendMsg('RESUME_QUEUE');
+    syncBulkStateToBackground(true);
+    sendMsg('RESUME_QUEUE', { onlyIfSoleTab: true });
     showToast(getHudDict().toastResumed, 'success', 'bulk-status');
   }
 
@@ -1520,10 +1583,18 @@
     }
     bulk.active = false;
     bulk.paused = false;
+    bulk.stopping = false;
     bulk.activeMethod = null;
     bulk.finishedSession = true;
     renderBulkHud();
-    syncBulkStateToBackground();
+    syncBulkStateToBackground(true);
+    sendMsg('LOG_DIAG_EVENT', {
+      level: 'info',
+      source: 'CONTENT',
+      code: 'BULK_SCAN_STOP',
+      message: `Bulk scan stopped: ${reason}`,
+      details: { username: bulk.username, scanned: bulk.scannedCount, queued: bulk.queuedCount, skipped: bulk.skippedCount }
+    });
     showToast(`${bulk.contextLabel || '@' + bulk.username}: ${reason}`, 'info', 'bulk-status');
   }
 
@@ -1674,23 +1745,35 @@
     }
   });
 
-  // When returning to this X tab during an active bulk scan, reset idleRounds and nudge scroll immediately
+  // When returning to this X tab during an active scroll-mode bulk scan, reset idleRounds and nudge scroll
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && bulk.active && !bulk.paused) {
+    if (!document.hidden && bulk.active && !bulk.paused && bulk.activeMethod === 'scroll') {
       bulk.idleRounds = 0;
       window.scrollBy({ top: 600, behavior: 'smooth' });
     }
   });
 
-  // Detect SPA route changes
+  // Detect SPA route changes (including browser Back/Forward)
   let lastUrl = location.href;
   setInterval(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
+      const newPath = window.location.pathname.toLowerCase();
+      // If user navigated away via Back/Forward while scanning, stop scan cleanly (ignore photo lightbox)
+      if (bulk.active && bulk.scanStartPath && newPath !== bulk.scanStartPath && !/\/photo\/\d+$/i.test(newPath)) {
+        stopBulkScan(getHudDict().toastUserStopped);
+      } else if (!bulk.active && hudEl && hudEl.classList.contains('is-open')) {
+        const nextCtx = getBulkContext();
+        if (nextCtx && `${nextCtx.kind}:${nextCtx.username}` !== `${bulk.contextKind}:${bulk.username}`) {
+          openBulkHud(nextCtx);
+        }
+      }
       scheduleDOMScan();
     }
   }, 600);
 
+  // Clear any stale scan entry in Service Worker if this tab was hard-reloaded
+  sendMsg('TAB_CONTENT_INIT');
   refreshDownloadedSets();
   scheduleDOMScan();
 })();

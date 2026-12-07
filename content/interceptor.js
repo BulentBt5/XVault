@@ -30,7 +30,8 @@
   const apiRunner = {
     active: false,
     paused: false,
-    runId: 0
+    runId: 0,
+    abortController: null
   };
 
   function getCsrfTokenFromCookie() {
@@ -280,6 +281,7 @@
             source: 'XVAULT_INTERCEPTOR',
             type: 'MEDIA_BATCH',
             endpoint: url,
+            capturedPath: window.location.pathname.toLowerCase(),
             items
           },
           '*'
@@ -293,21 +295,42 @@
   // ============================================================
   // DIRECT GRAPHQL CURSOR PAGINATION ENGINE (No Scrolling Needed)
   // ============================================================
+  function getPathProfileSlug(pathname) {
+    const parts = String(pathname || '').toLowerCase().split('/').filter(Boolean);
+    return parts[0] || '';
+  }
+
   function pickEndpointForContext(contextKind) {
     const currentPath = window.location.pathname.toLowerCase();
     if (contextKind === 'bookmarks') {
-      return capturedEndpoints.get('bookmarks') || null;
+      const ep = capturedEndpoints.get('bookmarks');
+      if (!ep) return null;
+      const p = ep.pathname || '';
+      if (p.startsWith('/i/bookmarks') || (p.startsWith('/i/history') && !p.endsWith('/likes'))) {
+        return ep;
+      }
+      return null;
     }
     if (contextKind === 'likes') {
-      return capturedEndpoints.get('likes') || null;
+      const ep = capturedEndpoints.get('likes');
+      if (!ep) return null;
+      return (ep.pathname || '').endsWith('/likes') ? ep : null;
     }
-    // Profile or own_posts: prefer UserMedia if on /media or captured recently for this path
+    // Profile or own_posts: strictly match the current profile's username so a previously
+    // visited profile's endpoint can NEVER be reused after SPA navigation!
+    const currentSlug = getPathProfileSlug(currentPath);
+    if (!currentSlug) return null;
     const mediaEp = capturedEndpoints.get('profile_media');
     const tweetsEp = capturedEndpoints.get('profile_tweets');
-    if (currentPath.endsWith('/media') && mediaEp) return mediaEp;
-    if (mediaEp && mediaEp.pathname === currentPath) return mediaEp;
-    if (tweetsEp && tweetsEp.pathname === currentPath) return tweetsEp;
-    return mediaEp || tweetsEp || null;
+    const mediaMatches = mediaEp && getPathProfileSlug(mediaEp.pathname) === currentSlug;
+    const tweetsMatches = tweetsEp && getPathProfileSlug(tweetsEp.pathname) === currentSlug;
+
+    if (currentPath.endsWith('/media') && mediaMatches) return mediaEp;
+    if (mediaMatches && mediaEp.pathname === currentPath) return mediaEp;
+    if (tweetsMatches && tweetsEp.pathname === currentPath) return tweetsEp;
+    if (mediaMatches) return mediaEp;
+    if (tweetsMatches) return tweetsEp;
+    return null;
   }
 
   function buildNextCursorUrl(baseUrl, cursor) {
@@ -341,8 +364,17 @@
   const originalFetch = window.fetch;
 
   async function runApiPagination({ contextKind, delayMs = 950 }) {
+    if (apiRunner.abortController) {
+      try {
+        apiRunner.abortController.abort();
+      } catch {
+        // ignore
+      }
+    }
     apiRunner.runId++;
     const myRunId = apiRunner.runId;
+    const controller = new AbortController();
+    apiRunner.abortController = controller;
     apiRunner.active = true;
     apiRunner.paused = false;
 
@@ -391,7 +423,8 @@
         const res = await originalFetch.call(window, reqUrl, {
           method: 'GET',
           headers,
-          credentials: 'include'
+          credentials: 'include',
+          signal: controller.signal
         });
 
         if (!apiRunner.active || apiRunner.runId !== myRunId) return;
@@ -420,6 +453,7 @@
               source: 'XVAULT_INTERCEPTOR',
               type: 'MEDIA_BATCH',
               endpoint: reqUrl,
+              capturedPath: window.location.pathname.toLowerCase(),
               fromApiRunner: true,
               items
             },
@@ -449,7 +483,10 @@
         if (!(await sleepCancellable(Math.max(550, Number(delayMs) || 950), myRunId))) {
           return;
         }
-      } catch {
+      } catch (err) {
+        if (err?.name === 'AbortError' || !apiRunner.active || apiRunner.runId !== myRunId) {
+          return;
+        }
         apiRunner.active = false;
         window.postMessage(
           { source: 'XVAULT_INTERCEPTOR', type: 'API_FALLBACK', reason: 'NETWORK_ERROR' },
@@ -476,6 +513,14 @@
       apiRunner.active = false;
       apiRunner.paused = false;
       apiRunner.runId++;
+      if (apiRunner.abortController) {
+        try {
+          apiRunner.abortController.abort();
+        } catch {
+          // ignore
+        }
+        apiRunner.abortController = null;
+      }
     }
   });
 

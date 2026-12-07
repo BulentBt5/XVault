@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="docTitleDashboard">XVault Pro — Dashboard</title>
+  <link rel="icon" type="image/png" href="../assets/icons/32.png" />
   <link rel="stylesheet" href="../shared/ui.css" />
   <style>
     body {
@@ -629,12 +630,260 @@
     :root[data-theme="light"] #ov-skipped { color: #d97706 !important; }
     :root[data-theme="light"] #ov-support-text,
     :root[data-theme="light"] #ov-reminder-text { color: #92400e !important; }
+    #app-version-label {
+      cursor: pointer;
+      user-select: none;
+    }
+    .dev-toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .dev-action-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 820px) {
+      .dev-action-bar .btn:has(.icon),
+      .page-header .btn:has(.icon) {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        justify-content: center;
+        gap: 0;
+      }
+      .dev-action-bar .btn:has(.icon) > span:not(.icon),
+      .page-header .btn:has(.icon) > span:not(.icon) {
+        display: none;
+      }
+    }
+    .dev-privacy-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px 15px;
+      margin-bottom: 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .dev-privacy-banner .icon {
+      color: #34d399;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .dev-privacy-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #6ee7b7;
+      margin-bottom: 2px;
+    }
+    .dev-privacy-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+    :root[data-theme="light"] .dev-privacy-banner {
+      background: rgba(16, 185, 129, 0.09);
+      border-color: rgba(5, 150, 105, 0.3);
+    }
+    :root[data-theme="light"] .dev-privacy-banner .icon {
+      color: #059669;
+    }
+    :root[data-theme="light"] .dev-privacy-title {
+      color: #047857;
+    }
+    .dev-filter-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .dev-filter-bar .cselect {
+      width: auto;
+      min-width: 145px;
+      flex: 0 0 auto;
+    }
+    .dev-filter-bar .cselect-trigger {
+      height: 34px;
+      font-size: 12px;
+    }
+    .dev-filter-bar .input {
+      width: 230px;
+      height: 34px;
+      font-size: 12px;
+      flex: 0 1 230px;
+    }
+    .dev-report-panel {
+      display: none;
+      padding: 18px;
+      margin-bottom: 18px;
+      border-color: rgba(56, 189, 248, 0.42);
+      background: linear-gradient(135deg, rgba(29, 155, 240, 0.08), rgba(99, 102, 241, 0.06));
+    }
+    .dev-report-panel.is-visible {
+      display: block;
+    }
+    .dev-send-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+    @media (max-width: 900px) {
+      .dev-send-grid { grid-template-columns: 1fr; }
+    }
+    .dev-send-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dev-send-card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 5px;
+    }
+    .dev-send-card-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+    }
+    .dev-preview-details {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    .dev-preview-details summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+    .dev-preview-pre {
+      margin-top: 10px;
+      max-height: 220px;
+      overflow: auto;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.6);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    :root[data-theme="light"] .dev-preview-pre {
+      background: #f1f5f9;
+      color: #1e293b;
+    }
+    .dev-log-list {
+      max-height: 440px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+    }
+    .dev-log-row {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dev-log-row.is-error { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.08); }
+    .dev-log-row.is-warn { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.08); }
+    .dev-log-row.is-info { border-left-color: #38bdf8; }
+    .dev-log-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .dev-log-time {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+    .dev-log-code {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .dev-log-msg {
+      color: var(--text-secondary);
+      word-break: break-word;
+      line-height: 1.45;
+    }
+    .dev-log-details {
+      margin: 2px 0 0;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(2, 6, 23, 0.55);
+      color: #94a3b8;
+      font-size: 10.5px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      overflow-x: auto;
+    }
+    .dev-snapshot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    .dev-kv {
+      background: rgba(15, 23, 42, 0.35);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .dev-kv-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .dev-kv-val {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+    :root[data-theme="light"] .dev-log-row {
+      background: #f8fafc;
+    }
+    :root[data-theme="light"] .dev-log-row.is-error {
+      background: rgba(239, 68, 68, 0.06);
+    }
+    :root[data-theme="light"] .dev-log-row.is-warn {
+      background: rgba(245, 158, 11, 0.08);
+    }
+    :root[data-theme="light"] .dev-log-details {
+      background: #eef2f7;
+      color: #334155;
+    }
+    :root[data-theme="light"] .dev-kv {
+      background: #f8fafc;
+    }
   </style>
 </head>
 <body>
   <aside class="sidebar">
     <div class="brand-row">
-      <div class="brand-icon"><span class="icon icon-download"></span></div>
+      <div class="brand-icon"><img src="../assets/icons/icon.svg" alt="XVault" /></div>
       <div>
         <div class="brand-name">XVault Pro</div>
         <div class="brand-sub"><span id="app-version-label">v1.7.0</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
@@ -665,6 +914,10 @@
       </button>
       <button class="nav-item" data-view="settings">
         <span class="nav-item-left"><span class="icon icon-settings"></span><span data-i18n="navSettings">Settings</span></span>
+      </button>
+      <button class="nav-item" data-view="dev" id="nav-dev-console" style="display:none;">
+        <span class="nav-item-left"><span class="icon icon-info"></span><span data-i18n="navDevConsole">Developer Console</span></span>
+        <span class="nav-badge" id="nav-dev-error-count" style="display:none; background:rgba(239,68,68,0.22); color:#f87171;">0</span>
       </button>
     </nav>
 
@@ -1311,9 +1564,21 @@
 
         <!-- English Changelog -->
         <div data-lang-only="en">
+          <div class="changelog-item" data-version="v1.12.0">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.12.0</span>
+              <span>Multi-Tab Isolation, Refreshed Icon &amp; One-Click Diagnostics</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>True Multi-Tab Isolation:</strong> Running a bulk scan or download in one X tab no longer locks or interferes with other open X tabs — each tab tracks its own progress independently.</li>
+              <li><strong>Refreshed XVault Icon:</strong> Updated extension toolbar, notification, and panel icons with the new clean design.</li>
+              <li><strong>Developer Console &amp; Bug Reporting:</strong> Click the version number 5 times to open live diagnostics and share privacy-anonymized error reports via GitHub, clipboard, or JSON.</li>
+              <li><strong>Stability Improvements:</strong> Stronger background recovery, SPA navigation guards, and responsive icon-only buttons on narrower windows.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.11.4">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.11.4</span>
+              <span class="pill pill-idle">v1.11.4</span>
               <span>"See What's New" Auto-Scroll & Cleaner Release Notes</span>
             </div>
             <ul class="changelog-list">
@@ -1439,9 +1704,21 @@
 
         <!-- Turkish Changelog -->
         <div data-lang-only="tr">
+          <div class="changelog-item" data-version="v1.12.0">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.12.0</span>
+              <span>Çoklu Sekme İzolasyonu, Yeni İkon &amp; Tek Tıkla Hata Bildirimi</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>Tam Çoklu Sekme İzolasyonu:</strong> Bir X sekmesinde toplu tarama veya indirme sürerken diğer açık X sekmeleri artık etkilenmez veya kilitlenmez — her sekme kendi durumunu bağımsız yönetir.</li>
+              <li><strong>Yenilenen XVault İkonu:</strong> Uzantı araç çubuğu, bildirimler ve yönetim paneli yeni modern ikonla güncellendi.</li>
+              <li><strong>Geliştirici Konsolu &amp; Hata Bildirimi:</strong> Sürüm numarasına 5 kez tıklayarak canlı hata günlüklerine ulaşabilir; kişisel verileri otomatik gizlenmiş tanı raporunu GitHub, pano veya JSON olarak paylaşabilirsiniz.</li>
+              <li><strong>Stabilite &amp; Arayüz İyileştirmeleri:</strong> Daha sağlam arka plan kurtarma, sayfa geçiş koruması ve dar pencerelerde otomatik ikon buton görünümü eklendi.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.11.4">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.11.4</span>
+              <span class="pill pill-idle">v1.11.4</span>
               <span>"Yenilikleri Gör" Otomatik Kaydırma &amp; Sade Sürüm Notları</span>
             </div>
             <ul class="changelog-list">
@@ -1816,6 +2093,150 @@
             <div class="code-preview" id="set-own-preview" style="line-height: 1.75; white-space: pre-line;"></div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- VIEW: DEVELOPER CONSOLE (Hidden until 5x click on version) -->
+    <section id="view-dev" class="view-section">
+      <div class="page-header" style="margin-bottom: 14px;">
+        <div>
+          <h1 class="page-title" data-i18n="devTitle">Developer Console & Diagnostics</h1>
+          <p class="page-desc" data-i18n="devSubtitle">Live error logs, active tab diagnostics, and one-click bug reporting.</p>
+        </div>
+      </div>
+
+      <div class="dev-action-bar">
+        <button type="button" class="btn btn-primary btn-sm" id="dev-generate-report" data-i18n-title="devBtnGenerateReport" title="Create Bug Report">
+          <span class="icon icon-sparkles icon-sm"></span> <span data-i18n="devBtnGenerateReport">Create Bug Report</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="dev-self-test" data-i18n-title="devBtnSelfTest" title="Run Health Check">
+          <span class="icon icon-zap icon-sm"></span> <span data-i18n="devBtnSelfTest">Run Health Check</span>
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" id="dev-clear-logs" data-i18n-title="devBtnClearLogs" title="Clear Logs">
+          <span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="devBtnClearLogs">Clear Logs</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="dev-hide-console" data-i18n-title="devBtnHideConsole" title="Hide Console">
+          <span class="icon icon-x icon-sm"></span> <span data-i18n="devBtnHideConsole">Hide Console</span>
+        </button>
+      </div>
+
+      <div class="dev-privacy-banner">
+        <span class="icon icon-shield-check"></span>
+        <div>
+          <div class="dev-privacy-title" data-i18n="devPrivacyNoticeTitle">Automatic Privacy Protection</div>
+          <div class="dev-privacy-desc" data-i18n="devPrivacyNoticeDesc">Before any report is copied, downloaded, or sent to GitHub, session cookies, auth tokens, X usernames, emails, and local OS user paths are automatically anonymized. Only technical diagnostics are shared.</div>
+        </div>
+      </div>
+
+      <!-- REPORT DELIVERY PANEL (Hidden until user clicks "Create Bug Report") -->
+      <div class="card dev-report-panel" id="dev-report-panel">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-weight:800; font-size:14px;" data-i18n="devReportReadyTitle">Diagnostic Report Ready</span>
+              <span class="pill pill-completed" id="dev-report-meta-pill"></span>
+            </div>
+            <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;" data-i18n="devReportReadyDesc">Choose how you want to send or share your anonymized report below.</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="dev-close-report-panel">
+            <span class="icon icon-x icon-sm"></span>
+          </button>
+        </div>
+
+        <div class="dev-send-grid">
+          <div class="dev-send-card">
+            <div>
+              <div class="dev-send-card-title" data-i18n="devSendGithubTitle">GitHub Issue (1-Click)</div>
+              <div class="dev-send-card-desc" data-i18n="devSendGithubDesc">Copies the report and opens a pre-filled GitHub Issue form on BulentBt5/XVault. Just review and click Submit.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="dev-report-issue" style="width:100%;">
+              <span class="icon icon-external-link icon-sm"></span> <span data-i18n="devBtnReportIssue">Open on GitHub</span>
+            </button>
+          </div>
+
+          <div class="dev-send-card">
+            <div>
+              <div class="dev-send-card-title" data-i18n="devSendCopyTitle">Copy Text Report</div>
+              <div class="dev-send-card-desc" data-i18n="devSendCopyDesc">Copies the anonymized summary to clipboard so you can paste it into Chrome Web Store Support, email, or chat.</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="dev-copy-report" style="width:100%;">
+              <span class="icon icon-copy icon-sm"></span> <span data-i18n="devBtnCopyReport">Copy Report</span>
+            </button>
+          </div>
+
+          <div class="dev-send-card">
+            <div>
+              <div class="dev-send-card-title" data-i18n="devSendJsonTitle">Download JSON File</div>
+              <div class="dev-send-card-desc" data-i18n="devSendJsonDesc">Saves the full technical diagnostics as a .json file to attach to an email or drag-and-drop into a GitHub Issue.</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="dev-download-json" style="width:100%;">
+              <span class="icon icon-hard-drive-download icon-sm"></span> <span data-i18n="devBtnDownloadJson">Download JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <details class="dev-preview-details">
+          <summary data-i18n="devPreviewToggle">Preview Anonymized Report Before Sending</summary>
+          <pre class="dev-preview-pre" id="dev-report-preview"></pre>
+        </details>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="devKpiTotalLogs">Recorded Events</div>
+          <div class="stat-card-val" id="dev-kpi-total">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="devKpiErrors">Errors</div>
+          <div class="stat-card-val" id="dev-kpi-errors" style="color:#f87171;">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="devKpiWarnings">Warnings</div>
+          <div class="stat-card-val" id="dev-kpi-warns" style="color:#fbbf24;">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-lbl" data-i18n="devKpiActiveScans">Active Scans</div>
+          <div class="stat-card-val" id="dev-kpi-scans" style="color:#38bdf8;">0</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 18px; margin-bottom: 18px;">
+        <div class="field" style="margin:0;">
+          <label for="dev-user-note" data-i18n="devNoteLabel">Optional Issue Note (included in report)</label>
+          <textarea id="dev-user-note" class="input" rows="3" style="height:auto; padding:10px 13px; line-height:1.5; resize:vertical; min-height:76px;" data-i18n-placeholder="devNotePlaceholder" placeholder="Briefly describe what happened..."></textarea>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 18px; margin-bottom: 18px;">
+        <div style="font-weight:700; font-size:13.5px; margin-bottom:12px;" data-i18n="devLiveStateTitle">Live System Snapshot</div>
+        <div class="dev-snapshot-grid" id="dev-snapshot-grid"></div>
+      </div>
+
+      <div class="card" style="padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+          <div style="font-weight:700; font-size:13.5px;" data-i18n="devLogsTitle">Diagnostic Event Log</div>
+          <div class="dev-filter-bar">
+            <select id="dev-filter-level" class="select">
+              <option value="all" data-i18n="devFilterAllLevels">All Levels</option>
+              <option value="error">ERROR</option>
+              <option value="warn">WARN</option>
+              <option value="info">INFO</option>
+            </select>
+            <select id="dev-filter-source" class="select">
+              <option value="all" data-i18n="devFilterAllSources">All Sources</option>
+              <option value="SW">SW</option>
+              <option value="QUEUE">QUEUE</option>
+              <option value="FS">FS</option>
+              <option value="CONTENT">CONTENT</option>
+              <option value="API">API</option>
+            </select>
+            <input type="search" id="dev-filter-search" class="input" data-i18n-placeholder="devSearchPlaceholder" placeholder="Search logs..." />
+            <button type="button" class="btn btn-secondary btn-sm" id="dev-refresh-logs" style="height:34px;">
+              <span class="icon icon-refresh-cw icon-sm"></span>
+            </button>
+          </div>
+        </div>
+        <div class="dev-log-list" id="dev-log-list"></div>
       </div>
     </section>
   </main>

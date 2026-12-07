@@ -30,6 +30,33 @@ import {
   isStoreManagedExtension,
   recordSupportAction
 } from '../shared/updater.js';
+import {
+  addDiagLog,
+  getDiagLogs,
+  clearDiagLogs,
+  getDevModeEnabled,
+  setDevModeEnabled
+} from '../shared/logger.js';
+
+// Capture uncaught Service Worker errors into the diagnostic log buffer
+self.addEventListener('error', (event) => {
+  addDiagLog({
+    level: 'error',
+    source: 'SW',
+    code: 'UNCAUGHT_ERROR',
+    message: event?.message || 'Uncaught Service Worker error',
+    details: { filename: event?.filename, lineno: event?.lineno }
+  }).catch(() => {});
+});
+self.addEventListener('unhandledrejection', (event) => {
+  const reason = event?.reason;
+  addDiagLog({
+    level: 'error',
+    source: 'SW',
+    code: 'UNHANDLED_REJECTION',
+    message: reason?.message || String(reason || 'Unhandled promise rejection')
+  }).catch(() => {});
+});
 
 const queueManager = new QueueManager(updateExtensionBadge);
 
@@ -147,15 +174,9 @@ if (chrome.sidePanel?.setPanelBehavior) {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
 }
 
-// Clean up bulk scan state if the scanned tab is closed
+// Clean up bulk scan state if a scanned tab is closed (never affects other active tabs)
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (queueManager.bulkScanState.active && queueManager.bulkScanState.tabId === tabId) {
-    queueManager.updateBulkScanState({
-      active: false,
-      paused: false,
-      tabId: null
-    });
-  }
+  queueManager.handleTabRemoved(tabId);
 });
 
 // Central Message Router
@@ -170,6 +191,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })
     .catch((err) => {
       console.error('[XVault SW Error]', message?.type, err);
+      addDiagLog({
+        level: 'error',
+        source: 'SW',
+        code: 'MESSAGE_HANDLER_ERROR',
+        message: err?.message || String(err),
+        tabId: sender?.tab?.id ?? null,
+        details: { messageType: message?.type || 'unknown' }
+      }).catch(() => {});
       sendResponse({ ok: false, error: err?.message || String(err) });
     });
   return true; // Async response
@@ -180,22 +209,47 @@ async function handleMessage(message, sender) {
   const { type, payload } = message || {};
 
   switch (type) {
+    case 'TAB_CONTENT_INIT': {
+      if (typeof sender?.tab?.id === 'number') {
+        queueManager.handleTabContentInit(sender.tab.id);
+      }
+      return { ok: true };
+    }
+
     case 'GET_STATE':
-      return queueManager.getSnapshot();
+      return queueManager.getSnapshot({
+        forTabId: typeof sender?.tab?.id === 'number' ? sender.tab.id : null
+      });
 
     case 'ENQUEUE_MEDIA': {
       const items = payload?.items || [];
       const forceRedownload = Boolean(payload?.forceRedownload);
-      return queueManager.enqueueItems(items, { forceRedownload });
+      const sourceTabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : null;
+      return queueManager.enqueueItems(items, { forceRedownload, sourceTabId });
     }
 
-    case 'PAUSE_QUEUE':
+    case 'PAUSE_QUEUE': {
+      const senderTabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : null;
+      if (payload?.onlyIfSoleTab && senderTabId !== null) {
+        const hasOther = await queueManager.hasOtherActiveWork(senderTabId);
+        if (hasOther) {
+          return queueManager.getSnapshot({ forTabId: senderTabId });
+        }
+      }
       await queueManager.pauseQueue();
-      return queueManager.getSnapshot();
+      return queueManager.getSnapshot({ forTabId: senderTabId });
+    }
 
-    case 'RESUME_QUEUE':
+    case 'RESUME_QUEUE': {
+      const senderTabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : null;
+      if (payload?.onlyIfSoleTab && senderTabId !== null) {
+        if (!queueManager.isPaused) {
+          return queueManager.getSnapshot({ forTabId: senderTabId });
+        }
+      }
       await queueManager.resumeQueue();
-      return queueManager.getSnapshot();
+      return queueManager.getSnapshot({ forTabId: senderTabId });
+    }
 
     case 'RETRY_ITEM':
       await queueManager.retryItem(payload?.mediaKey);
@@ -288,11 +342,14 @@ async function handleMessage(message, sender) {
     }
 
     case 'BULK_SCAN_UPDATE': {
-      const tabId = sender?.tab?.id || payload?.tabId || queueManager.bulkScanState.tabId;
-      queueManager.updateBulkScanState({
-        ...payload,
+      const tabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : payload?.tabId ?? null;
+      queueManager.updateBulkScanState(
+        {
+          ...payload,
+          tabId
+        },
         tabId
-      });
+      );
       if (payload?.username && payload.username !== 'bookmarks') {
         await upsertProfileCheckpoint(payload.username, {
           displayName: payload.displayName || payload.username,
@@ -309,10 +366,6 @@ async function handleMessage(message, sender) {
     case 'CONTROL_BULK_SCAN': {
       const settings = await getSettings();
       const isTr = resolveLanguage(settings.language) === 'tr';
-      const tabId = queueManager.bulkScanState.tabId;
-      if (!tabId) {
-        return { __xvaultUserError: isTr ? 'Aktif profil taraması bulunamadı.' : 'No active profile scan found.' };
-      }
       const actionMap = {
         pause: 'BULK_SCAN_PAUSE',
         resume: 'BULK_SCAN_RESUME',
@@ -322,17 +375,35 @@ async function handleMessage(message, sender) {
       if (!msgType) {
         return { __xvaultUserError: isTr ? 'Geçersiz tarama komutu.' : 'Invalid scan command.' };
       }
-      try {
-        await chrome.tabs.sendMessage(tabId, { type: msgType });
-      } catch {
-        queueManager.updateBulkScanState({ active: false, paused: false, tabId: null });
+
+      const activeScans = queueManager.getActiveBulkScans();
+      const targets =
+        typeof payload?.tabId === 'number'
+          ? activeScans.filter((s) => s.tabId === payload.tabId)
+          : activeScans;
+
+      if (targets.length === 0) {
+        return { __xvaultUserError: isTr ? 'Aktif profil taraması bulunamadı.' : 'No active profile scan found.' };
+      }
+
+      let delivered = 0;
+      for (const scan of targets) {
+        try {
+          await chrome.tabs.sendMessage(scan.tabId, { type: msgType });
+          delivered++;
+        } catch {
+          queueManager.handleTabRemoved(scan.tabId);
+        }
+      }
+
+      if (delivered === 0) {
         return {
           __xvaultUserError: isTr
             ? 'Taranan X sekmesi kapatılmış veya yenilenmiş.'
             : 'The scanned X tab was closed or refreshed.'
         };
       }
-      return { sent: msgType };
+      return { sent: msgType, delivered };
     }
 
     case 'EXPORT_BACKUP': {
@@ -410,6 +481,57 @@ async function handleMessage(message, sender) {
       await recordSupportAction(payload?.action || 'dismiss', payload?.milestone || 0);
       await queueManager.broadcastState();
       return { ok: true };
+    }
+
+    case 'LOG_DIAG_EVENT': {
+      const entry = await addDiagLog({
+        level: payload?.level || 'info',
+        source: payload?.source || 'CONTENT',
+        code: payload?.code || 'EVENT',
+        message: payload?.message || '',
+        tabId: typeof sender?.tab?.id === 'number' ? sender.tab.id : payload?.tabId ?? null,
+        details: payload?.details || null
+      });
+      return { logged: true, id: entry.id };
+    }
+
+    case 'GET_DIAG_LOGS': {
+      const [logs, devMode] = await Promise.all([getDiagLogs(), getDevModeEnabled()]);
+      return { logs, devMode };
+    }
+
+    case 'CLEAR_DIAG_LOGS': {
+      await clearDiagLogs();
+      return { cleared: true };
+    }
+
+    case 'SET_DEV_MODE': {
+      const enabled = await setDevModeEnabled(Boolean(payload?.enabled));
+      return { devMode: enabled };
+    }
+
+    case 'RUN_DIAG_SELF_TEST': {
+      const snapshot = await queueManager.getSnapshot();
+      const xTabs = await chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
+      const dfHealth = await queueManager.checkDirectFolderHealth({ notify: false });
+      const result = {
+        checkedAt: Date.now(),
+        openXTabs: xTabs.length,
+        activeScans: snapshot.bulkScans?.length || 0,
+        downloadMode: snapshot.settings?.downloadMode || 'standard',
+        directFolderStatus: dfHealth?.status || 'inactive',
+        queueStats: snapshot.stats?.queueStats || {},
+        totalDownloaded: snapshot.stats?.totalDownloaded || 0,
+        filenameConflict: Boolean(snapshot.filenameConflictState?.detected)
+      };
+      await addDiagLog({
+        level: 'info',
+        source: 'SW',
+        code: 'SELF_TEST',
+        message: `Health check: ${xTabs.length} X tab(s), mode=${result.downloadMode}, folder=${result.directFolderStatus}, failed=${result.queueStats.failed || 0}`,
+        details: result
+      });
+      return result;
     }
 
     default:
