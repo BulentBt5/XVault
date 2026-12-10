@@ -1,6 +1,6 @@
 # Privacy Policy — XVault (Twitter / X Media Downloader Pro)
 
-**Last Updated:** November 29, 2026
+**Last Updated:** December 10, 2026
 
 XVault ("the Extension") is a strictly local-first browser extension designed to help you download and organize media from X (Twitter). Your privacy is fundamental to how XVault is built.
 

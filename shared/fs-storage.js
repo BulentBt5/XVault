@@ -441,18 +441,28 @@ export async function writeTextToDirectFolder(
  * File Explorer (Windows: %USERPROFILE%\Downloads\...) or Finder/Terminal (macOS/Linux: ~/Downloads/...).
  */
 export function buildCopyableFolderPath(relativeFilePath, { platform = '', customBasePath = '' } = {}) {
-  const norm = String(relativeFilePath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const raw = String(relativeFilePath || '').trim();
+  const ua = platform || (typeof navigator !== 'undefined' ? `${navigator.platform || ''} ${navigator.userAgent || ''}` : '');
+  const isWin = /win/i.test(ua);
+  const sep = isWin ? '\\' : '/';
+
+  // If Chrome reported an absolute OS path (e.g. C:\Users\...\Downloads\file.jpg), extract its actual parent directory
+  if (/^[a-zA-Z]:[\\/]/.test(raw) || /^\/(Users|home|mnt|media|var|tmp)\//.test(raw)) {
+    const normAbs = raw.replace(/\\/g, '/').replace(/\/+$/, '');
+    const idx = normAbs.lastIndexOf('/');
+    const parentAbs = idx > 0 ? normAbs.slice(0, idx) : normAbs;
+    return isWin ? parentAbs.split('/').join('\\') : parentAbs;
+  }
+
+  const norm = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   const lastSlash = norm.lastIndexOf('/');
-  let folderRel = lastSlash > 0 ? norm.slice(0, lastSlash) : norm;
+  let folderRel = lastSlash >= 0 ? norm.slice(0, lastSlash) : '';
 
   // Avoid duplicating "Downloads/Downloads/..." if the user chose the Downloads folder itself
   if (/^downloads(\/|$)/i.test(folderRel)) {
     folderRel = folderRel.replace(/^downloads\/?/i, '');
   }
 
-  const ua = platform || (typeof navigator !== 'undefined' ? `${navigator.platform || ''} ${navigator.userAgent || ''}` : '');
-  const isWin = /win/i.test(ua);
-  const sep = isWin ? '\\' : '/';
   const base = (customBasePath || (isWin ? '%USERPROFILE%\\Downloads' : '~/Downloads')).replace(/[\\/]+$/, '');
 
   if (!folderRel) return base;

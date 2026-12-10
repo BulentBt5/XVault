@@ -14,7 +14,8 @@ import {
   clearProfileCheckpoints,
   bulkPutDownloaded,
   bulkPutQueueItems,
-  bulkPutProfiles
+  bulkPutProfiles,
+  reconcileProfileCheckpoints
 } from './db.js';
 import { getSettings, saveSettings } from './settings.js';
 
@@ -155,6 +156,9 @@ export async function restoreBackupPayload(
   if (restoreSettings && data.settings && typeof data.settings === 'object') {
     await saveSettings(data.settings);
   }
+
+  // Ensure every profile card's totalDownloaded badge matches the actual merged downloaded_media records
+  await reconcileProfileCheckpoints();
 
   return {
     mode,

@@ -7,13 +7,17 @@
 import { QueueManager } from './queue-manager.js';
 import {
   getAllDownloaded,
+  queryDownloadedPage,
   getDownloadedTweetIdSet,
   getDownloadedKeySet,
   deleteDownloadedRecord,
   clearDownloadedHistory,
+  getProfileCheckpoint,
   getAllProfileCheckpoints,
+  queryProfilesPage,
   upsertProfileCheckpoint,
-  deleteProfileCheckpoint
+  deleteProfileCheckpoint,
+  clearProfileCheckpoints
 } from '../shared/db.js';
 import { getSettings, saveSettings } from '../shared/settings.js';
 import { resolveLanguage } from '../shared/i18n.js';
@@ -136,13 +140,12 @@ async function openDashboardView(view = '') {
   }
 }
 
-// Update toolbar icon badge with active queue count, paused state, or Direct Folder attention indicator
+// Update toolbar icon badge & tooltip with active queue count, paused state, failed items, or folder/conflict alerts
 function updateExtensionBadge(snapshot) {
   if (!chrome.action) return;
-  const remaining =
-    (snapshot.stats?.queueStats?.pending || 0) +
-    (snapshot.stats?.queueStats?.downloading || 0) +
-    (snapshot.stats?.queueStats?.paused || 0);
+  const qStats = snapshot.stats?.queueStats || {};
+  const remaining = (qStats.pending || 0) + (qStats.downloading || 0) + (qStats.paused || 0);
+  const failedCount = Number(qStats.failed) || 0;
 
   const folderIssue =
     snapshot.settings?.downloadMode === 'direct_folder' &&
@@ -150,15 +153,27 @@ function updateExtensionBadge(snapshot) {
     snapshot.directFolderState.status !== 'granted' &&
     snapshot.directFolderState.status !== 'inactive';
 
+  const conflictIssue =
+    snapshot.settings?.downloadMode !== 'direct_folder' &&
+    Boolean(snapshot.filenameConflictState?.detected);
+
+  const isTr = resolveLanguage(snapshot.settings?.language || 'auto') === 'tr';
+
   if (remaining > 0) {
     chrome.action.setBadgeText({ text: remaining > 99 ? '99+' : String(remaining) });
     chrome.action.setBadgeBackgroundColor({
-      color: snapshot.isPaused || folderIssue ? '#d97706' : '#0284c7'
+      color: snapshot.isPaused || folderIssue || conflictIssue ? '#d97706' : '#0284c7'
     });
     if (chrome.action.setBadgeTextColor) {
       chrome.action.setBadgeTextColor({ color: '#ffffff' });
     }
-  } else if (folderIssue) {
+  } else if (failedCount > 0) {
+    chrome.action.setBadgeText({ text: '!' });
+    chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+    if (chrome.action.setBadgeTextColor) {
+      chrome.action.setBadgeTextColor({ color: '#ffffff' });
+    }
+  } else if (folderIssue || conflictIssue) {
     chrome.action.setBadgeText({ text: '!' });
     chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
     if (chrome.action.setBadgeTextColor) {
@@ -166,6 +181,24 @@ function updateExtensionBadge(snapshot) {
     }
   } else {
     chrome.action.setBadgeText({ text: '' });
+  }
+
+  if (chrome.action.setTitle) {
+    let title = 'XVault — Twitter/X Media Downloader Pro';
+    if (folderIssue) {
+      title = isTr
+        ? 'XVault — Hedef klasör izni/seçimi gerekiyor (!)'
+        : 'XVault — Target folder attention required (!)';
+    } else if (conflictIssue) {
+      title = isTr
+        ? 'XVault — Başka bir eklenti klasör yolunu ezdi (Kalıcı Klasör seçmek için tıklayın)'
+        : 'XVault — Folder conflict detected (Click to choose a Direct Folder)';
+    } else if (failedCount > 0) {
+      title = isTr
+        ? `XVault — ${failedCount} başarısız indirme var`
+        : `XVault — ${failedCount} failed download(s)`;
+    }
+    chrome.action.setTitle({ title }).catch?.(() => {});
   }
 }
 
@@ -218,7 +251,8 @@ async function handleMessage(message, sender) {
 
     case 'GET_STATE':
       return queueManager.getSnapshot({
-        forTabId: typeof sender?.tab?.id === 'number' ? sender.tab.id : null
+        forTabId: typeof sender?.tab?.id === 'number' ? sender.tab.id : null,
+        forTabUrl: sender?.tab?.url || null
       });
 
     case 'ENQUEUE_MEDIA': {
@@ -230,25 +264,22 @@ async function handleMessage(message, sender) {
 
     case 'PAUSE_QUEUE': {
       const senderTabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : null;
+      const senderTabUrl = sender?.tab?.url || null;
       if (payload?.onlyIfSoleTab && senderTabId !== null) {
         const hasOther = await queueManager.hasOtherActiveWork(senderTabId);
         if (hasOther) {
-          return queueManager.getSnapshot({ forTabId: senderTabId });
+          return queueManager.getSnapshot({ forTabId: senderTabId, forTabUrl: senderTabUrl });
         }
       }
-      await queueManager.pauseQueue();
-      return queueManager.getSnapshot({ forTabId: senderTabId });
+      await queueManager.pauseWork({ tabId: senderTabId });
+      return queueManager.getSnapshot({ forTabId: senderTabId, forTabUrl: senderTabUrl });
     }
 
     case 'RESUME_QUEUE': {
       const senderTabId = typeof sender?.tab?.id === 'number' ? sender.tab.id : null;
-      if (payload?.onlyIfSoleTab && senderTabId !== null) {
-        if (!queueManager.isPaused) {
-          return queueManager.getSnapshot({ forTabId: senderTabId });
-        }
-      }
-      await queueManager.resumeQueue();
-      return queueManager.getSnapshot({ forTabId: senderTabId });
+      const senderTabUrl = sender?.tab?.url || null;
+      await queueManager.resumeQueue({ tabId: senderTabId });
+      return queueManager.getSnapshot({ forTabId: senderTabId, forTabUrl: senderTabUrl });
     }
 
     case 'RETRY_ITEM':
@@ -267,6 +298,26 @@ async function handleMessage(message, sender) {
     case 'CLEAR_COMPLETED': {
       const removed = await queueManager.clearCompleted();
       return { removed };
+    }
+
+    case 'CLEAR_FAILED': {
+      const removed = await queueManager.clearFailed();
+      return { removed };
+    }
+
+    case 'CANCEL_ACTIVE_QUEUE': {
+      const removed = await queueManager.cancelActiveQueue();
+      return { removed };
+    }
+
+    case 'CANCEL_TASK_QUEUE': {
+      const removed = await queueManager.cancelTaskQueue(payload?.taskKey);
+      return { removed };
+    }
+
+    case 'STOP_SCAN_AND_RESUME': {
+      await queueManager.stopScanAndResumeQueue();
+      return queueManager.getSnapshot();
     }
 
     case 'CLEAR_ALL_QUEUE':
@@ -290,23 +341,54 @@ async function handleMessage(message, sender) {
       return all;
     }
 
-    case 'DELETE_HISTORY_ITEM':
-      await deleteDownloadedRecord(payload?.mediaKey);
-      await queueManager.broadcastState();
-      return { deleted: true };
+    case 'GET_HISTORY_PAGE': {
+      return queryDownloadedPage(payload || {});
+    }
 
-    case 'CLEAR_HISTORY':
-      await clearDownloadedHistory();
+    case 'DELETE_HISTORY_ITEM': {
+      const allBefore = payload?.username ? null : await getAllDownloaded();
+      const targetUser =
+        payload?.username ||
+        allBefore?.find((r) => r.mediaKey === payload?.mediaKey)?.username ||
+        null;
+      await deleteDownloadedRecord(payload?.mediaKey);
+      if (targetUser) {
+        await queueManager.syncProfileCount(targetUser);
+      }
       await queueManager.broadcastState();
+      const xTabs = await chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
+      for (const tab of xTabs) {
+        chrome.tabs.sendMessage(tab.id, { type: 'REFRESH_DOWNLOADED_STATE' }).catch(() => {});
+      }
+      return { deleted: true };
+    }
+
+    case 'CLEAR_HISTORY': {
+      await clearDownloadedHistory();
+      await clearProfileCheckpoints();
+      await queueManager.broadcastState();
+      const xTabs = await chrome.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
+      for (const tab of xTabs) {
+        chrome.tabs.sendMessage(tab.id, { type: 'REFRESH_DOWNLOADED_STATE' }).catch(() => {});
+      }
       return { cleared: true };
+    }
 
     case 'GET_PROFILES':
       return getAllProfileCheckpoints();
+
+    case 'GET_PROFILES_PAGE':
+      return queryProfilesPage(payload || {});
 
     case 'DELETE_PROFILE':
       await deleteProfileCheckpoint(payload?.username);
       await queueManager.broadcastState();
       return { deleted: true };
+
+    case 'CLEAR_PROFILES':
+      await clearProfileCheckpoints();
+      await queueManager.broadcastState();
+      return { cleared: true };
 
     case 'GET_SETTINGS':
       return getSettings();
@@ -351,11 +433,14 @@ async function handleMessage(message, sender) {
         tabId
       );
       if (payload?.username && payload.username !== 'bookmarks') {
-        await upsertProfileCheckpoint(payload.username, {
-          displayName: payload.displayName || payload.username,
-          lastStatus: payload.active ? (payload.paused ? 'paused' : 'scanning') : 'completed',
-          lastScanAt: Date.now()
-        });
+        const existingProf = await getProfileCheckpoint(payload.username);
+        if (existingProf) {
+          await upsertProfileCheckpoint(payload.username, {
+            displayName: payload.displayName || existingProf.displayName || payload.username,
+            lastStatus: payload.active ? (payload.paused ? 'paused' : 'scanning') : 'completed',
+            lastScanAt: Date.now()
+          });
+        }
       }
       if (payload?.active === false) {
         await queueManager.checkBatchCompletionAndAutoBackup();
@@ -449,7 +534,7 @@ async function handleMessage(message, sender) {
     }
 
     case 'DISMISS_CONFLICT_HINT': {
-      queueManager.dismissFilenameConflictHint();
+      await queueManager.dismissFilenameConflictHint();
       await queueManager.broadcastState();
       return { dismissed: true };
     }

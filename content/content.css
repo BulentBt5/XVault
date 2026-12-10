@@ -42,6 +42,29 @@
   pointer-events: none;
 }
 
+.xvault-tweet-btn.is-fullscreen {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 6px 9px;
+  color: #ffffff;
+  background-color: rgba(15, 20, 25, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.xvault-tweet-btn.is-fullscreen:hover {
+  color: #ffffff;
+  background-color: #1d9bf0;
+  border-color: #1d9bf0;
+}
+
+.xvault-tweet-btn.is-fullscreen.is-downloaded {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.48);
+  background-color: rgba(16, 185, 129, 0.2);
+}
+
 .xvault-tweet-btn-icon {
   display: inline-flex;
   align-items: center;
@@ -71,6 +94,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  box-sizing: border-box;
   min-height: 36px;
   height: 36px;
   padding: 0 16px;
@@ -82,9 +106,10 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   font-weight: 700;
-  line-height: 20px;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
-  align-self: flex-start;
+  align-self: center;
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
@@ -100,6 +125,81 @@
   color: #ffffff;
   border-color: #1d9bf0;
   box-shadow: none;
+}
+
+/* Profile Avatar & Cover Banner Individual Download Buttons */
+.xvault-profile-media-btn {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 20, 25, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f8fafc;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.xvault-profile-media-btn.is-banner {
+  right: 12px;
+  bottom: 12px;
+  width: 34px;
+  height: 34px;
+}
+
+.xvault-profile-media-btn.is-avatar {
+  right: 4px;
+  bottom: 4px;
+  width: 30px;
+  height: 30px;
+  z-index: 7;
+}
+
+.xvault-profile-media-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  pointer-events: none;
+}
+
+.xvault-profile-media-btn.is-avatar svg {
+  width: 14px;
+  height: 14px;
+}
+
+.xvault-profile-media-btn:hover {
+  background: #1d9bf0;
+  border-color: #1d9bf0;
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.xvault-profile-media-btn:active {
+  transform: scale(0.94);
+}
+
+.xvault-profile-media-btn.is-downloaded {
+  background: rgba(16, 185, 129, 0.88);
+  border-color: rgba(16, 185, 129, 0.95);
+  color: #ffffff;
+}
+
+.xvault-profile-media-btn.is-downloaded:hover {
+  background: #059669;
+  border-color: #059669;
+}
+
+.xvault-profile-media-btn.is-loading {
+  background: rgba(29, 155, 240, 0.88);
+  border-color: #1d9bf0;
+  color: #ffffff;
+  pointer-events: none;
 }
 
 /* Floating Bulk Control HUD (Docked Flush to Right Edge & Razor-Sharp Rendering) */
@@ -610,11 +710,103 @@
   cursor: not-allowed;
 }
 
-/* Compact Stats Grid (Normal Font Weight Numbers) */
+/* Other Active/Paused Queued Tasks Strip inside HUD */
+.xvault-hud-other-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.11);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.xvault-hud-other-tasks.is-paused {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fde68a;
+}
+
+.xvault-hud-other-tasks.is-hidden {
+  display: none;
+}
+
+.xvault-other-tasks-text {
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.xvault-other-tasks-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.xvault-other-mini-btn {
+  flex: 1;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.xvault-other-mini-btn.is-primary {
+  background: rgba(29, 155, 240, 0.24);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+
+.xvault-other-mini-btn.is-primary:hover {
+  background: rgba(29, 155, 240, 0.36);
+}
+
+.xvault-other-mini-btn.is-danger {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+}
+
+.xvault-other-mini-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.3);
+}
+
+#xvault-bulk-hud.is-light .xvault-hud-other-tasks {
+  background: rgba(2, 132, 199, 0.09);
+  border-color: rgba(2, 132, 199, 0.28);
+  color: #0369a1;
+}
+
+#xvault-bulk-hud.is-light .xvault-hud-other-tasks.is-paused {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #92400e;
+}
+
+#xvault-bulk-hud.is-light .xvault-other-mini-btn.is-primary {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+#xvault-bulk-hud.is-light .xvault-other-mini-btn.is-danger {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+}
+
+/* Compact 4-Column Live Stats Grid (Scanned · Queued · Completed · Skipped) */
 .xvault-hud-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
   margin-bottom: 11px;
 }
 
@@ -622,12 +814,13 @@
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 9px;
-  padding: 7px 4px;
+  padding: 6px 3px;
   text-align: center;
+  min-width: 0;
 }
 
 .xvault-stat-val {
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 400;
   letter-spacing: -0.01em;
   color: #f8fafc;
@@ -635,10 +828,11 @@
 }
 
 .xvault-stat-val.is-blue { color: #38bdf8; }
+.xvault-stat-val.is-green { color: #34d399; }
 .xvault-stat-val.is-amber { color: #fbbf24; }
 
 .xvault-stat-lbl {
-  font-size: 10px;
+  font-size: 9.5px;
   color: #94a3b8;
   margin-top: 2px;
   white-space: nowrap;
@@ -716,6 +910,32 @@
   transition: all 0.16s ease;
 }
 
+.xvault-btn:active:not(:disabled):not(.is-locked) {
+  transform: scale(0.98);
+}
+
+.xvault-btn:disabled,
+.xvault-btn.is-locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: none !important;
+}
+
+@keyframes xvaultResumePulse {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.6px); }
+}
+
+.xvault-icon-resume {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xvault-icon-resume svg {
+  animation: xvaultResumePulse 1.3s ease-in-out infinite;
+}
+
 .xvault-btn svg,
 .xvault-chip svg {
   width: 14px;
@@ -725,33 +945,57 @@
 }
 
 .xvault-btn-primary {
-  background: linear-gradient(135deg, #1d9bf0, #3b82f6);
+  background: linear-gradient(135deg, #1d9bf0, #6366f1);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(29, 155, 240, 0.3);
+  box-shadow: 0 3px 10px rgba(29, 155, 240, 0.26);
 }
 
-.xvault-btn-primary:hover {
-  filter: brightness(1.08);
+.xvault-btn-primary:hover:not(:disabled):not(.is-locked) {
+  background: linear-gradient(135deg, #0ea5e9, #4f46e5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 4px 14px rgba(29, 155, 240, 0.36);
 }
 
 .xvault-btn-warn {
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.36);
   color: #fbbf24;
 }
 
-.xvault-btn-warn:hover {
-  background: rgba(245, 158, 11, 0.24);
+.xvault-btn-warn:hover:not(:disabled):not(.is-locked) {
+  background: rgba(245, 158, 11, 0.25);
 }
 
 .xvault-btn-danger {
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(239, 68, 68, 0.38);
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.36);
   color: #f87171;
 }
 
-.xvault-btn-danger:hover {
-  background: rgba(239, 68, 68, 0.24);
+.xvault-btn-danger:hover:not(:disabled):not(.is-locked) {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.xvault-btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+
+.xvault-btn-secondary:hover:not(:disabled):not(.is-locked) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+#xvault-bulk-hud.is-light .xvault-btn-secondary,
+#xvault-nav-guard.is-light .xvault-btn-secondary {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+#xvault-bulk-hud.is-light .xvault-btn-secondary:hover:not(:disabled):not(.is-locked),
+#xvault-nav-guard.is-light .xvault-btn-secondary:hover:not(:disabled):not(.is-locked) {
+  background: #e2e8f0;
 }
 
 /* Toast Notifications */
@@ -833,6 +1077,15 @@
   gap: 8px;
 }
 
+.xvault-guard-actions.is-stacked {
+  flex-direction: column;
+}
+
+.xvault-guard-actions.is-stacked .xvault-btn {
+  flex: none;
+  width: 100%;
+}
+
 /* ============================================================
    LIGHT THEME FOR ON-PAGE HUD, EDGE TAB, MODAL & TOASTS
    ============================================================ */
@@ -879,6 +1132,7 @@
 }
 #xvault-bulk-hud.is-light .xvault-stat-val { color: #0f172a; }
 #xvault-bulk-hud.is-light .xvault-stat-val.is-blue { color: #0284c7; }
+#xvault-bulk-hud.is-light .xvault-stat-val.is-green { color: #059669; }
 #xvault-bulk-hud.is-light .xvault-stat-val.is-amber { color: #d97706; }
 #xvault-bulk-hud.is-light .xvault-stat-lbl { color: #64748b; }
 #xvault-bulk-hud.is-light .xvault-hud-progress-meta { color: #475569; }

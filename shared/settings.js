@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'auto', // 'auto' (follow OS/browser theme) | 'dark' | 'light'
   downloadMode: 'standard', // 'standard' (chrome.downloads) | 'direct_folder' (File System Access API)
   directFolderName: '', // display name of user-selected directory handle
+  setupBannerDismissed: false, // one-time permanent folder onboarding card in Popup & Side Panel
   downloadFolder: 'XVault',
   filenameTemplate: '{folder}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',
   ownFilenameTemplate: '{folder}/{owner}/{collection}/{username}/{username}_{date}_{tweetId}_{index}.{ext}',

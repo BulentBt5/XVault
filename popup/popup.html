@@ -189,13 +189,36 @@
     </button>
   </div>
 
-  <div class="support-card" id="popup-conflict-alert" style="border-color:rgba(56,189,248,0.48); background:rgba(56,189,248,0.12); color:#bae6fd;">
+  <div class="support-card" id="popup-conflict-alert" style="border-color:rgba(245,158,11,0.52); background:rgba(245,158,11,0.14); color:#fde68a;">
     <div class="support-card-head">
-      <span class="inline-icon-label" style="align-items:flex-start;"><span class="icon icon-shield-check icon-sm" style="margin-top:2px; flex-shrink:0;"></span><span data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder. Switch to "Direct Folder Write" for conflict-free downloads.</span></span>
+      <div style="display:flex; align-items:flex-start; gap:7px; min-width:0;">
+        <span class="icon icon-info icon-sm" style="margin-top:2px; flex-shrink:0;"></span>
+        <div style="min-width:0;">
+          <div style="font-weight:700; margin-bottom:2px;" data-i18n="dfConflictTitle">Another extension overrode XVault's folder path</div>
+          <div data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder. Switch to "Direct Folder Write" for conflict-free downloads.</div>
+          <div id="popup-conflict-actual" style="display:none; margin-top:4px; font-size:10.5px; opacity:0.9; word-break:break-all; font-family:ui-monospace, Consolas, monospace;"></div>
+        </div>
+      </div>
       <button type="button" class="support-dismiss" id="popup-conflict-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
     </div>
-    <button type="button" id="popup-conflict-fix-btn" class="btn btn-primary btn-sm" style="width:100%;">
+    <button type="button" id="popup-conflict-fix-btn" class="btn btn-warn btn-sm" style="width:100%;">
       <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span>
+    </button>
+  </div>
+
+  <div class="support-card" id="popup-setup-alert" style="border-color:rgba(56,189,248,0.42); background:rgba(56,189,248,0.11); color:#bae6fd;">
+    <div class="support-card-head">
+      <div style="display:flex; align-items:flex-start; gap:7px; min-width:0;">
+        <span class="icon icon-folder-open icon-sm" style="margin-top:2px; flex-shrink:0;"></span>
+        <div style="min-width:0;">
+          <div style="font-weight:700; margin-bottom:2px;" data-i18n="dfSetupCardTitle">First Setup: Choose a Permanent Folder (Recommended)</div>
+          <div style="opacity:0.92;" data-i18n="dfSetupCardDesc">Standard Chrome Downloads is active. Pick a permanent folder so other extensions never override your XVault/username subfolders.</div>
+        </div>
+      </div>
+      <button type="button" class="support-dismiss" id="popup-setup-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+    </div>
+    <button type="button" id="popup-setup-btn" class="btn btn-primary btn-sm" style="width:100%;">
+      <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfSetupCardBtn">Choose Permanent Folder</span>
     </button>
   </div>
 
@@ -271,6 +294,18 @@
     <a href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" class="popup-support-link" data-i18n-title="tipSupport">
       <span class="icon icon-sparkles icon-sm"></span><span data-i18n="supportCoffeeBtn">Buy Me a Coffee</span>
     </a>
+  </div>
+
+  <div class="ext-modal-overlay" id="popup-confirm-modal" role="dialog" aria-modal="true">
+    <div class="ext-modal-card">
+      <div class="ext-modal-title" id="popup-confirm-title"></div>
+      <div class="ext-modal-body" id="popup-confirm-body"></div>
+      <div class="ext-modal-actions" id="popup-confirm-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-popup-confirm-finish-scan" style="display:none;"></button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-popup-confirm-keep"></button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-popup-confirm-cancel"></button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="popup.js"></script>

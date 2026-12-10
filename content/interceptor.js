@@ -12,8 +12,15 @@
   if (window.__XVAULT_INTERCEPTOR_INSTALLED__) return;
   window.__XVAULT_INTERCEPTOR_INSTALLED__ = true;
 
-  const API_PATTERN = /\/i\/api\/(graphql|2)\//i;
-  const PAGINABLE_OP_PATTERN = /\/i\/api\/graphql\/[^/]+\/(UserMedia|UserTweets|Bookmarks|Likes)\b/i;
+  const API_PATTERN = /(\/i\/api\/|api\.(x|twitter)\.com\/)/i;
+  const API_IGNORE_PATTERN = /\/(live_pipeline|client_event|jot|ces|onboarding)\b/i;
+  const PAGINABLE_OP_PATTERN =
+    /(?:\/i\/api|api\.(?:x|twitter)\.com)\/graphql\/[^/]+\/(UserMedia|ProfileMediaTimeline|UserTweets|UserTweetsAndReplies|ProfileTweetsTimeline|Bookmarks|BookmarksTimeline|Likes|LikesTimeline|ProfileLikesTimeline)\b/i;
+  const TWEET_RESULT_OP_PATTERN = /(?:\/i\/api|api\.(?:x|twitter)\.com)\/graphql\/[^/]+\/TweetResultByRestId\b/i;
+  const TWEET_DETAIL_OP_PATTERN = /(?:\/i\/api|api\.(?:x|twitter)\.com)\/graphql\/[^/]+\/TweetDetail\b/i;
+  // Standard X Web App public OAuth2 client bearer token (used only if no live request header has been captured yet)
+  const FALLBACK_WEB_BEARER =
+    'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
   const AUTH_HEADER_ALLOWLIST = new Set([
     'authorization',
     'x-csrf-token',
@@ -24,7 +31,13 @@
 
   // Captured live GraphQL endpoints keyed by category: 'profile_media' | 'profile_tweets' | 'bookmarks' | 'likes'
   const capturedEndpoints = new Map();
+  let capturedTweetResultUrl = null;
+  let capturedTweetDetailUrl = null;
   let lastAuthHeaders = {};
+
+  // Rolling replay buffer so batches captured at document_start are replayed when content.js loads at document_idle
+  const MAX_RECENT_BATCHES = 40;
+  const recentBatches = [];
 
   // Active API pagination controller
   const apiRunner = {
@@ -67,10 +80,12 @@
 
   function opNameToCategory(opName) {
     const lower = String(opName || '').toLowerCase();
-    if (lower === 'usermedia') return 'profile_media';
-    if (lower === 'usertweets') return 'profile_tweets';
-    if (lower === 'bookmarks') return 'bookmarks';
-    if (lower === 'likes') return 'likes';
+    if (lower === 'usermedia' || lower === 'profilemediatimeline') return 'profile_media';
+    if (lower === 'usertweets' || lower === 'usertweetsandreplies' || lower === 'profiletweetstimeline') {
+      return 'profile_tweets';
+    }
+    if (lower === 'bookmarks' || lower === 'bookmarkstimeline') return 'bookmarks';
+    if (lower === 'likes' || lower === 'likestimeline' || lower === 'profilelikestimeline') return 'likes';
     return null;
   }
 
@@ -146,38 +161,111 @@
     return cursor;
   }
 
+  function decodeRelayRestId(relayId) {
+    if (!relayId || typeof relayId !== 'string') return null;
+    try {
+      const decoded = atob(relayId);
+      const m = decoded.match(/:(\d+)$/);
+      return m ? m[1] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractCardMediaEntities(cardObj) {
+    if (!cardObj || typeof cardObj !== 'object') return [];
+    const out = [];
+    const bv = cardObj.legacy?.binding_values || cardObj.binding_values;
+    if (!bv) return out;
+
+    const entries = Array.isArray(bv)
+      ? bv.map((x) => [x?.key, x?.value])
+      : Object.entries(bv);
+
+    for (const [key, val] of entries) {
+      if (key === 'unified_card' && typeof val?.string_value === 'string') {
+        try {
+          const parsed = JSON.parse(val.string_value);
+          if (parsed?.media_entities && typeof parsed.media_entities === 'object') {
+            for (const m of Object.values(parsed.media_entities)) {
+              if (m && typeof m === 'object') out.push(m);
+            }
+          }
+        } catch {
+          // ignore malformed unified_card
+        }
+      }
+    }
+    return out;
+  }
+
   function extractMediaFromJson(json) {
     const results = [];
     const seenKeys = new Set();
 
-    function extractFromTweetResult(tweetObj) {
+    function extractFromTweetResult(tweetObj, parentRestId = null) {
       if (!tweetObj || typeof tweetObj !== 'object') return;
       const tweet = tweetObj.tweet ? tweetObj.tweet : tweetObj;
-      const legacy = tweet.legacy;
-      if (!legacy || typeof legacy !== 'object') return;
+      const legacy = tweet.legacy && typeof tweet.legacy === 'object' ? tweet.legacy : {};
 
-      if (legacy.retweeted_status_result?.result) {
-        extractFromTweetResult(legacy.retweeted_status_result.result);
+      const rtResult =
+        legacy.retweeted_status_result?.result ||
+        tweet.retweeted_status_results?.result ||
+        tweet.retweeted_status_result?.result;
+      if (rtResult) {
+        extractFromTweetResult(rtResult);
       }
-      if (tweet.quoted_status_result?.result) {
-        extractFromTweetResult(tweet.quoted_status_result.result);
+      const qtResult = tweet.quoted_status_result?.result || tweet.quoted_status_results?.result;
+      if (qtResult) {
+        extractFromTweetResult(qtResult);
       }
+      // REST v1.1 statuses/show.json retweet/quote support
+      if (tweet.retweeted_status) extractFromTweetResult(tweet.retweeted_status);
+      if (tweet.quoted_status) extractFromTweetResult(tweet.quoted_status);
 
-      const tweetId = tweet.rest_id || legacy.id_str;
+      const tweetId =
+        tweet.rest_id ||
+        legacy.id_str ||
+        tweet.id_str ||
+        parentRestId ||
+        decodeRelayRestId(tweet.id);
       if (!tweetId) return;
 
       const userResult = tweet.core?.user_results?.result;
-      const userLegacy = userResult?.legacy || {};
+      const userLegacy = userResult?.legacy || tweet.user || {};
       const userCore = userResult?.core || {};
       const username = (userCore.screen_name || userLegacy.screen_name || '').trim();
       const displayName = (userCore.name || userLegacy.name || username || 'unknown').trim();
       const avatarUrl = (userResult?.avatar?.image_url || userLegacy.profile_image_url_https || '').trim();
 
-      const mediaList = legacy.extended_entities?.media || legacy.entities?.media || [];
+      const cardMedia = extractCardMediaEntities(tweet.card || legacy.card);
+
+      // Support X's 2026 Relay schema (media_entities2 / media_entities), REST v1.1, unified_card, and legacy schema
+      const mediaList =
+        (Array.isArray(tweet.media_entities2) && tweet.media_entities2.length > 0 && tweet.media_entities2) ||
+        (Array.isArray(tweet.media_entities) && tweet.media_entities.length > 0 && tweet.media_entities) ||
+        (Array.isArray(legacy.extended_entities?.media) && legacy.extended_entities.media.length > 0 && legacy.extended_entities.media) ||
+        (Array.isArray(tweet.extended_entities?.media) && tweet.extended_entities.media.length > 0 && tweet.extended_entities.media) ||
+        (Array.isArray(legacy.entities?.media) && legacy.entities.media.length > 0 && legacy.entities.media) ||
+        (Array.isArray(tweet.entities?.media) && tweet.entities.media.length > 0 && tweet.entities.media) ||
+        cardMedia;
       if (!Array.isArray(mediaList) || mediaList.length === 0) return;
 
-      const tweetDate = legacy.created_at || null;
-      const tweetText = legacy.full_text || '';
+      const tweetDate =
+        legacy.created_at ||
+        tweet.created_at ||
+        tweet.core?.created_at ||
+        tweet.details?.created_at ||
+        (tweet.details?.created_at_ms ? Number(tweet.details.created_at_ms) : null) ||
+        null;
+      const tweetText =
+        legacy.full_text ||
+        tweet.full_text ||
+        tweet.text ||
+        tweet.details?.full_text ||
+        tweet.details?.text ||
+        tweet.note_tweet?.note_tweet_results?.result?.text ||
+        '';
 
       for (let idx = 0; idx < mediaList.length; idx++) {
         const media = mediaList[idx];
@@ -195,10 +283,13 @@
 
         if (!downloadUrl) continue;
 
+        const sourceTweetId = media.source_status_id_str ? String(media.source_status_id_str) : null;
+
         seenKeys.add(mediaKey);
         results.push({
           mediaKey,
           tweetId: String(tweetId),
+          sourceTweetId,
           mediaId: String(mediaId),
           mediaIndex: idx,
           username: (username || 'unknown').toLowerCase(),
@@ -227,10 +318,24 @@
         return;
       }
 
+      // Pass outer tweet_results.rest_id down if inner fragment omitted rest_id
+      if (node.tweet_results && typeof node.tweet_results === 'object' && node.tweet_results.result) {
+        extractFromTweetResult(
+          node.tweet_results.result,
+          node.tweet_results.rest_id || decodeRelayRestId(node.tweet_results.id)
+        );
+      }
+
       if (
         node.__typename === 'Tweet' ||
         node.__typename === 'TweetWithVisibilityResults' ||
-        (node.rest_id && node.legacy && (node.legacy.extended_entities || node.legacy.entities))
+        node.__isTweetResult === 'Tweet' ||
+        ((node.rest_id || node.id_str) &&
+          (Array.isArray(node.media_entities2) ||
+            Array.isArray(node.media_entities) ||
+            node.extended_entities ||
+            node.legacy?.extended_entities ||
+            node.legacy?.entities))
       ) {
         extractFromTweetResult(node);
       }
@@ -246,8 +351,21 @@
     return results;
   }
 
+  function captureAuthAndTemplates(reqUrl, reqHeaders) {
+    if (reqHeaders && Object.keys(reqHeaders).length > 0) {
+      lastAuthHeaders = { ...lastAuthHeaders, ...reqHeaders };
+    }
+    if (!reqUrl) return;
+    if (TWEET_RESULT_OP_PATTERN.test(reqUrl)) {
+      capturedTweetResultUrl = reqUrl;
+    } else if (TWEET_DETAIL_OP_PATTERN.test(reqUrl)) {
+      capturedTweetDetailUrl = reqUrl;
+    }
+  }
+
   function recordPaginableEndpoint(reqUrl, reqHeaders, json) {
     try {
+      captureAuthAndTemplates(reqUrl, reqHeaders);
       const match = reqUrl.match(PAGINABLE_OP_PATTERN);
       if (!match) return;
       const category = opNameToCategory(match[1]);
@@ -255,9 +373,6 @@
 
       const cursor = extractBottomCursor(json);
       const mergedHeaders = { ...lastAuthHeaders, ...(reqHeaders || {}) };
-      if (Object.keys(reqHeaders || {}).length > 0) {
-        lastAuthHeaders = { ...lastAuthHeaders, ...reqHeaders };
-      }
 
       capturedEndpoints.set(category, {
         url: reqUrl,
@@ -276,13 +391,20 @@
       recordPaginableEndpoint(url, reqHeaders, json);
       const items = extractMediaFromJson(json);
       if (items.length > 0) {
+        const batch = {
+          endpoint: url,
+          capturedPath: window.location.pathname.toLowerCase(),
+          items
+        };
+        recentBatches.push(batch);
+        while (recentBatches.length > MAX_RECENT_BATCHES) {
+          recentBatches.shift();
+        }
         window.postMessage(
           {
             source: 'XVAULT_INTERCEPTOR',
             type: 'MEDIA_BATCH',
-            endpoint: url,
-            capturedPath: window.location.pathname.toLowerCase(),
-            items
+            ...batch
           },
           '*'
         );
@@ -497,13 +619,137 @@
     }
   }
 
-  // Listen for API scan commands from ISOLATED content.js
+  function buildTweetLookupUrls(tweetId) {
+    const idStr = String(tweetId);
+    const urls = [];
+
+    if (capturedTweetResultUrl) {
+      try {
+        const u = new URL(capturedTweetResultUrl, window.location.origin);
+        const vars = JSON.parse(u.searchParams.get('variables') || '{}');
+        if ('restId' in vars) vars.restId = idStr;
+        else if ('tweetId' in vars) vars.tweetId = idStr;
+        else vars.restId = idStr;
+        u.searchParams.set('variables', JSON.stringify(vars));
+        urls.push(u.toString());
+      } catch {
+        // ignore
+      }
+    }
+
+    if (capturedTweetDetailUrl) {
+      try {
+        const u = new URL(capturedTweetDetailUrl, window.location.origin);
+        const vars = JSON.parse(u.searchParams.get('variables') || '{}');
+        if ('focalTweetId' in vars) vars.focalTweetId = idStr;
+        else if ('restId' in vars) vars.restId = idStr;
+        else vars.focalTweetId = idStr;
+        delete vars.cursor;
+        u.searchParams.set('variables', JSON.stringify(vars));
+        urls.push(u.toString());
+      } catch {
+        // ignore
+      }
+    }
+
+    // Built-in Relay TweetResultByRestId & TweetDetail fallbacks + REST 1.1 statuses/show
+    const relayVars = JSON.stringify({
+      restId: idStr,
+      withFocalTweet: true,
+      __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true,
+      __relay_internal__pv__replydownvoteenabledrelayprovider: false,
+      __relay_internal__pv__xclientsfeaturestweetcomponentspostctapostctafetchenabledrelayprovider: false,
+      __relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider: true,
+      __relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider: true,
+      __relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider: true,
+      __relay_internal__pv__xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabledrelayprovider: true,
+      __relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider: true
+    });
+    urls.push(`https://api.x.com/graphql/KJx23lgF_dPw0AUrzzMXrg/TweetResultByRestId?variables=${encodeURIComponent(relayVars)}`);
+    urls.push(`https://api.x.com/1.1/statuses/show.json?id=${encodeURIComponent(idStr)}&tweet_mode=extended&include_entities=true`);
+
+    return [...new Set(urls)];
+  }
+
+  async function resolveTweetMediaOnDemand(tweetId, requestId) {
+    const idStr = String(tweetId || '').trim();
+    if (!idStr || typeof originalFetch !== 'function') {
+      window.postMessage(
+        { source: 'XVAULT_INTERCEPTOR', type: 'RESOLVE_TWEET_MEDIA_RESULT', requestId, tweetId: idStr, items: [] },
+        '*'
+      );
+      return;
+    }
+
+    const headers = { ...lastAuthHeaders };
+    if (!headers['x-csrf-token']) {
+      const ct0 = getCsrfTokenFromCookie();
+      if (ct0) headers['x-csrf-token'] = ct0;
+    }
+    if (!headers.authorization) {
+      headers.authorization = FALLBACK_WEB_BEARER;
+    }
+    if (!headers['x-twitter-active-user']) headers['x-twitter-active-user'] = 'yes';
+    if (!headers['x-twitter-auth-type'] && headers['x-csrf-token']) {
+      headers['x-twitter-auth-type'] = 'OAuth2Session';
+    }
+
+    const candidates = buildTweetLookupUrls(idStr);
+    let resolvedItems = [];
+
+    for (const candidateUrl of candidates) {
+      try {
+        const res = await originalFetch.call(window, candidateUrl, {
+          method: 'GET',
+          headers,
+          credentials: 'include'
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        dispatchExtracted(data, candidateUrl, headers);
+        const allExtracted = extractMediaFromJson(data);
+        const exact = allExtracted.filter(
+          (it) => it.tweetId === idStr || it.sourceTweetId === idStr
+        );
+        resolvedItems = exact.length > 0 ? exact : allExtracted;
+        if (resolvedItems.length > 0) break;
+      } catch {
+        // try next candidate
+      }
+    }
+
+    window.postMessage(
+      {
+        source: 'XVAULT_INTERCEPTOR',
+        type: 'RESOLVE_TWEET_MEDIA_RESULT',
+        requestId,
+        tweetId: idStr,
+        items: resolvedItems
+      },
+      '*'
+    );
+  }
+
+  // Listen for API scan & on-demand resolve commands from ISOLATED content.js
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     const msg = event.data;
     if (!msg || msg.source !== 'XVAULT_CONTENT') return;
 
-    if (msg.type === 'API_SCAN_START') {
+    if (msg.type === 'CONTENT_READY') {
+      for (const batch of recentBatches) {
+        window.postMessage(
+          {
+            source: 'XVAULT_INTERCEPTOR',
+            type: 'MEDIA_BATCH',
+            ...batch
+          },
+          '*'
+        );
+      }
+    } else if (msg.type === 'RESOLVE_TWEET_MEDIA') {
+      resolveTweetMediaOnDemand(msg.tweetId, msg.requestId);
+    } else if (msg.type === 'API_SCAN_START') {
       runApiPagination(msg.payload || {});
     } else if (msg.type === 'API_SCAN_PAUSE') {
       apiRunner.paused = true;
@@ -536,11 +782,14 @@
           reqUrl = args[0];
           reqHeaders = extractHeadersObject(args[1]?.headers);
         } else if (args[0] && typeof args[0] === 'object') {
-          reqUrl = args[0].url || '';
+          reqUrl = args[0].url || args[0].href || String(args[0] || '');
           reqHeaders = {
             ...extractHeadersObject(args[0].headers),
             ...extractHeadersObject(args[1]?.headers)
           };
+        }
+        if (API_PATTERN.test(reqUrl) && !API_IGNORE_PATTERN.test(reqUrl)) {
+          captureAuthAndTemplates(reqUrl, reqHeaders);
         }
       } catch {
         // ignore
@@ -548,7 +797,7 @@
 
       const response = await originalFetch.apply(this, args);
       try {
-        if (API_PATTERN.test(reqUrl) && response.ok) {
+        if (API_PATTERN.test(reqUrl) && !API_IGNORE_PATTERN.test(reqUrl) && response.ok) {
           const cloned = response.clone();
           cloned
             .json()
@@ -585,7 +834,8 @@
   };
 
   XMLHttpRequest.prototype.send = function (...args) {
-    if (this.__xvaultUrl && API_PATTERN.test(this.__xvaultUrl)) {
+    if (this.__xvaultUrl && API_PATTERN.test(this.__xvaultUrl) && !API_IGNORE_PATTERN.test(this.__xvaultUrl)) {
+      captureAuthAndTemplates(this.__xvaultUrl, this.__xvaultHeaders || {});
       this.addEventListener('load', function () {
         try {
           if (this.status >= 200 && this.status < 300) {

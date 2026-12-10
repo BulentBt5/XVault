@@ -12,12 +12,12 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 
 ## Features
 
-- **Highest Quality Downloads:** Saves photos in original full resolution and videos/GIFs in the best available MP4 quality with a single click.
-- **Bulk Download Profiles, Bookmarks & Likes:** Download an entire profile, your saved Bookmarks, or your Likes in the background — even while you switch tabs or minimize your browser.
+- **Highest Quality Downloads:** Saves photos in original full resolution, videos/GIFs in the best available MP4 quality, and profile avatars & cover banners with a single click.
+- **Bulk Download Profiles, Bookmarks & Likes:** Download an entire profile, your saved Bookmarks, or your Likes in the background — even while you switch tabs or minimize your browser, with isolated task tracking so tasks never mix.
 - **No Duplicates:** Remembers everything you have already downloaded and automatically skips duplicates. Choose **Only New** to grab just the latest posts, or **Full Profile** to archive everything.
 - **Clean Automatic Folders:** Organizes downloads neatly by username, and keeps your own **Bookmarks**, **Likes**, and **Posts** sorted in their own subfolders.
 - **Direct Folder Write (Zero Extension Conflict):** Optional File System Access API mode writes directly to any chosen folder (including `D:\` or external drives) without using Chrome's download manager — completely preventing conflicts with other downloader extensions and keeping Chrome's download history clean.
-- **Pause & Resume Anytime:** Pause large downloads whenever you want and pick up right where you left off — even after closing your browser.
+- **Smart Pause & Resume:** Pausing during a bulk scan stops scanning while letting already-queued downloads finish cleanly; pause active downloads anytime and pick up right where you left off — even after closing your browser.
 - **Easy Backup & Restore:** Automatically keeps a single backup file of your download history, queue, and settings so you can restore everything after a PC reset or on a new computer.
 - **Live Side Panel & Dashboard:** Monitor active downloads in real time, open finished files directly in your file explorer, customize file naming templates, and stay protected against accidentally leaving a page mid-scan.
 - **Automatic Language & Update Alerts:** Adapts to your browser language automatically and notifies you inside the extension whenever a new version is released.
@@ -32,8 +32,8 @@ A fast, zero-dependency Chrome Manifest V3 extension for downloading **original-
 ### Dashboard Overview (Dark Theme)
 ![XVault Dashboard Overview](docs/screenshots/01-dashboard-overview.png)
 
-### Tracked Profiles & Deduplication History
-![XVault Tracked Profiles](docs/screenshots/03-tracked-profiles.png)
+### Downloaded Profiles & Deduplication History
+![XVault Downloaded Profiles](docs/screenshots/03-tracked-profiles.png)
 
 ### Settings & Appearance (Light Theme)
 ![XVault Settings Light Theme](docs/screenshots/04-settings-light-theme.png)

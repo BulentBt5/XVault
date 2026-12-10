@@ -314,15 +314,22 @@ function renderState(state) {
   } else if (supBox) {
     supBox.style.display = 'none';
   }
-  document.getElementById('ov-queue-status').textContent = state.isPaused
+  const bulk = state.bulkScanState || {};
+  const isBusy = remaining > 0 || Boolean(bulk.active);
+  const isEffectivelyPaused = Boolean(state.isPaused || (bulk.active && bulk.paused));
+  const hasCompleted = (q.completed || 0) > 0;
+
+  document.getElementById('ov-queue-status').textContent = state.isPaused && isBusy
     ? t('statusPaused', {}, activeLang)
+    : bulk.active && bulk.paused
+    ? t(remaining > 0 ? 'statusScanPausedDraining' : 'statusScanPaused', {}, activeLang)
+    : bulk.active
+    ? t('statusScanning', {}, activeLang)
     : remaining > 0
     ? t('ovActiveDownloading', {}, activeLang)
     : t('statusReady', {}, activeLang);
 
   // Pause / Resume / Completed / Ready button states
-  const isBusy = remaining > 0 || Boolean(state.bulkScanState?.active);
-  const hasCompleted = (q.completed || 0) > 0;
   const pauseButtons = [
     document.getElementById('ov-toggle-pause'),
     document.getElementById('q-toggle-pause')
@@ -331,6 +338,7 @@ function renderState(state) {
     if (!b) continue;
     b.disabled = !isBusy;
     if (!isBusy) {
+      b.title = '';
       if (hasCompleted) {
         b.className = 'btn btn-success';
         b.innerHTML = `<span class="icon icon-check"></span> <span>${escapeHtml(t('statusCompleted', {}, activeLang))}</span>`;
@@ -338,11 +346,13 @@ function renderState(state) {
         b.className = 'btn btn-secondary';
         b.innerHTML = `<span class="icon icon-check"></span> <span>${escapeHtml(t('statusReady', {}, activeLang))}</span>`;
       }
-    } else if (state.isPaused) {
+    } else if (isEffectivelyPaused) {
       b.className = 'btn btn-primary';
-      b.innerHTML = `<span class="icon icon-play"></span> <span>${escapeHtml(t('btnResume', {}, activeLang))}</span>`;
+      b.title = t(bulk.active ? 'tipResumeScan' : 'tipResumeDownloads', {}, activeLang);
+      b.innerHTML = `<span class="icon icon-download is-resume-anim"></span> <span>${escapeHtml(t('btnResume', {}, activeLang))}</span>`;
     } else {
       b.className = 'btn btn-warn';
+      b.title = t(bulk.active ? 'tipPauseScan' : 'tipPauseDownloads', {}, activeLang);
       b.innerHTML = `<span class="icon icon-pause"></span> <span>${escapeHtml(t('btnPause', {}, activeLang))}</span>`;
     }
   }
@@ -353,7 +363,7 @@ function renderState(state) {
   const btnQClearAll = document.getElementById('q-clear-all');
   if (btnQRetry) btnQRetry.disabled = (q.failed || 0) === 0;
   if (btnQClearDone) btnQClearDone.disabled = (q.completed || 0) === 0;
-  if (btnQClearAll) btnQClearAll.disabled = (q.total || 0) === 0;
+  if (btnQClearAll) btnQClearAll.disabled = (q.total || 0) === 0 && !bulk.active;
 
   // Media Distribution Bars
   const total = Math.max(1, stats.totalDownloaded || 0);
@@ -404,7 +414,10 @@ function renderQueueTable(items) {
       .slice()
       .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
   } else if (activeQueueTab === 'failed') {
-    filtered = items.filter((i) => i.status === 'failed').slice().reverse();
+    filtered = items
+      .filter((i) => i.status === 'failed')
+      .slice()
+      .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   }
 
   if (filtered.length === 0) {
@@ -423,7 +436,13 @@ function renderQueueTable(items) {
       (item) => `
       <tr data-key="${escapeHtml(item.mediaKey)}" data-dl-id="${item.downloadId ? escapeHtml(String(item.downloadId)) : ''}" data-filepath="${escapeHtml(item.filename || '')}">
         <td>${renderThumbSm(item.thumbnailUrl)}</td>
-        <td><strong>@${escapeHtml(item.username)}</strong></td>
+        <td><strong>@${escapeHtml(item.username)}</strong>${
+          item.collectionType === 'bookmarks'
+            ? ` <span class="pill pill-idle" style="margin-left:4px; height:18px; font-size:10px;">${escapeHtml(t('spTaskBookmarks', {}, activeLang))}</span>`
+            : item.collectionType === 'likes'
+            ? ` <span class="pill pill-idle" style="margin-left:4px; height:18px; font-size:10px;">${escapeHtml(t('spTaskLikes', {}, activeLang))}</span>`
+            : ''
+        }</td>
         <td>${mediaLabel(item.mediaType)}</td>
         <td style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary);" title="${escapeHtml(item.filename)}">${escapeHtml(item.filename)}</td>
         <td>${statusPill(item.status)}${item.error ? `<div style="font-size:11px; color:#f87171; margin-top:2px;">${escapeHtml(item.error)}</div>` : ''}</td>
@@ -494,7 +513,9 @@ document.getElementById('queue-tbody').addEventListener('click', async (e) => {
 // Queue control actions
 async function togglePause() {
   if (!currentState) return;
-  await sendMsg(currentState.isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
+  const bulk = currentState.bulkScanState || {};
+  const isPaused = Boolean(currentState.isPaused || (bulk.active && bulk.paused));
+  await sendMsg(isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
 }
 document.getElementById('ov-toggle-pause').addEventListener('click', togglePause);
 document.getElementById('q-toggle-pause').addEventListener('click', togglePause);
@@ -513,37 +534,116 @@ document.getElementById('q-clear-all').addEventListener('click', async () => {
 });
 
 // ============================================================
-// HISTORY
+// HISTORY (IndexedDB Cursor Pagination — Safe at 500,000+ Records)
 // ============================================================
-async function loadHistory() {
-  const res = await sendMsg('GET_HISTORY');
-  if (res.ok) {
-    historyCache = res.data || [];
-    renderHistoryTable();
+const HISTORY_PAGE_SIZE = 100;
+let historyPage = 0;
+let historyTotalMatched = 0;
+let historyTotalAll = 0;
+let historyPageMap = new Map();
+let historyReqSeq = 0;
+let historySearchTimer = null;
+
+function renderPagerBar({ barId, infoId, firstId, prevId, nextId, lastId, page, pageSize, totalMatched }) {
+  const bar = document.getElementById(barId);
+  const info = document.getElementById(infoId);
+  if (!bar || !info) return;
+
+  const totalPages = Math.max(1, Math.ceil(totalMatched / pageSize));
+  if (totalMatched <= pageSize) {
+    bar.classList.remove('is-visible');
+    return;
   }
+
+  bar.classList.add('is-visible');
+  info.textContent = t(
+    'pagerInfo',
+    {
+      page: page + 1,
+      pages: formatCompactCount(totalPages),
+      total: formatCompactCount(totalMatched)
+    },
+    activeLang
+  );
+  info.title = `${page + 1} / ${totalPages} (${totalMatched})`;
+
+  const btnFirst = document.getElementById(firstId);
+  const btnPrev = document.getElementById(prevId);
+  const btnNext = document.getElementById(nextId);
+  const btnLast = document.getElementById(lastId);
+  if (btnFirst) btnFirst.disabled = page <= 0;
+  if (btnPrev) btnPrev.disabled = page <= 0;
+  if (btnNext) btnNext.disabled = page >= totalPages - 1;
+  if (btnLast) btnLast.disabled = page >= totalPages - 1;
 }
 
-function renderHistoryTable() {
-  const query = (document.getElementById('hist-search').value || '').trim().toLowerCase();
-  const typeFilter = document.getElementById('hist-type-filter').value;
+async function loadHistory({ resetPage = false } = {}) {
+  if (resetPage) historyPage = 0;
+  const reqId = ++historyReqSeq;
+  const query = (document.getElementById('hist-search')?.value || '').trim();
+  const mediaType = document.getElementById('hist-type-filter')?.value || 'all';
+  const isFiltered = Boolean(query || mediaType !== 'all');
 
-  const filtered = historyCache.filter((item) => {
-    if (typeFilter !== 'all' && item.mediaType !== typeFilter) return false;
-    if (query) {
-      const hay = `${item.username} ${item.displayName} ${item.tweetId}`.toLowerCase();
-      if (!hay.includes(query)) return false;
-    }
-    return true;
+  const res = await sendMsg('GET_HISTORY_PAGE', {
+    offset: historyPage * HISTORY_PAGE_SIZE,
+    limit: HISTORY_PAGE_SIZE,
+    query,
+    mediaType
   });
+  if (reqId !== historyReqSeq || !res.ok || !res.data) return;
 
+  const data = res.data;
+  historyTotalMatched = data.totalMatched || 0;
+  historyTotalAll = data.totalAll || 0;
+
+  // If current page became empty after deletion, step back to the last valid page
+  const maxPage = Math.max(0, Math.ceil(historyTotalMatched / HISTORY_PAGE_SIZE) - 1);
+  if (historyPage > maxPage && historyTotalMatched > 0) {
+    historyPage = maxPage;
+    return loadHistory();
+  }
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  historyCache = items;
+  historyPageMap = new Map(items.map((it) => [it.mediaKey, it]));
+
+  const countPill = document.getElementById('hist-count-pill');
+  if (countPill) {
+    countPill.textContent = isFiltered
+      ? t(
+          'histCountFilteredBadge',
+          { shown: formatCompactCount(historyTotalMatched), total: formatCompactCount(historyTotalAll) },
+          activeLang
+        )
+      : t('histCountBadge', { n: formatCompactCount(historyTotalAll) }, activeLang);
+    countPill.title = `${historyTotalMatched} / ${historyTotalAll}`;
+  }
+
+  const clearBtn = document.getElementById('hist-clear-all');
+  if (clearBtn) clearBtn.disabled = historyTotalAll === 0;
+
+  renderHistoryRows(items);
+  renderPagerBar({
+    barId: 'history-pagination',
+    infoId: 'hist-pager-info',
+    firstId: 'hist-page-first',
+    prevId: 'hist-page-prev',
+    nextId: 'hist-page-next',
+    lastId: 'hist-page-last',
+    page: historyPage,
+    pageSize: HISTORY_PAGE_SIZE,
+    totalMatched: historyTotalMatched
+  });
+}
+
+function renderHistoryRows(items) {
   const tbody = document.getElementById('history-tbody');
-  if (filtered.length === 0) {
+  if (!items || items.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-state-title">${escapeHtml(t('histEmptyTitle', {}, activeLang))}</div><div>${escapeHtml(t('histEmptyDesc', {}, activeLang))}</div></div></td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered
-    .slice(0, 300)
+  tbody.innerHTML = items
     .map(
       (item) => `
       <tr data-key="${escapeHtml(item.mediaKey)}">
@@ -564,8 +664,42 @@ function renderHistoryTable() {
     .join('');
 }
 
-document.getElementById('hist-search').addEventListener('input', renderHistoryTable);
-document.getElementById('hist-type-filter').addEventListener('change', renderHistoryTable);
+document.getElementById('hist-search').addEventListener('input', () => {
+  if (historySearchTimer) clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(() => {
+    loadHistory({ resetPage: true });
+  }, 180);
+});
+document.getElementById('hist-type-filter').addEventListener('change', () => {
+  loadHistory({ resetPage: true });
+});
+document.getElementById('hist-page-first')?.addEventListener('click', () => {
+  if (historyPage > 0) {
+    historyPage = 0;
+    loadHistory();
+  }
+});
+document.getElementById('hist-page-prev')?.addEventListener('click', () => {
+  if (historyPage > 0) {
+    historyPage--;
+    loadHistory();
+  }
+});
+document.getElementById('hist-page-next')?.addEventListener('click', () => {
+  const maxPage = Math.max(0, Math.ceil(historyTotalMatched / HISTORY_PAGE_SIZE) - 1);
+  if (historyPage < maxPage) {
+    historyPage++;
+    loadHistory();
+  }
+});
+document.getElementById('hist-page-last')?.addEventListener('click', () => {
+  const maxPage = Math.max(0, Math.ceil(historyTotalMatched / HISTORY_PAGE_SIZE) - 1);
+  if (historyPage !== maxPage) {
+    historyPage = maxPage;
+    loadHistory();
+  }
+});
+
 document.getElementById('history-tbody').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-hact]');
   if (!btn) return;
@@ -574,7 +708,7 @@ document.getElementById('history-tbody').addEventListener('click', async (e) => 
   const action = btn.dataset.hact;
 
   if (action === 'redownload') {
-    const rec = historyCache.find((i) => i.mediaKey === key);
+    const rec = historyPageMap.get(key);
     if (!rec || !rec.url) {
       showToast(t('toastNoDownloadUrl', {}, activeLang), 'warn');
       return;
@@ -589,39 +723,95 @@ document.getElementById('history-tbody').addEventListener('click', async (e) => 
   }
 
   if (action === 'delete') {
-    await sendMsg('DELETE_HISTORY_ITEM', { mediaKey: key });
-    historyCache = historyCache.filter((i) => i.mediaKey !== key);
-    renderHistoryTable();
+    const rec = historyPageMap.get(key);
+    await sendMsg('DELETE_HISTORY_ITEM', { mediaKey: key, username: rec?.username || null });
+    await loadHistory();
     showToast(t('toastHistDeleted', {}, activeLang), 'info');
   }
 });
 document.getElementById('hist-clear-all').addEventListener('click', async () => {
   if (!confirm(t('confirmClearHistory', {}, activeLang))) return;
   await sendMsg('CLEAR_HISTORY');
-  historyCache = [];
-  renderHistoryTable();
+  historyPage = 0;
+  await loadHistory();
   showToast(t('toastHistCleared', {}, activeLang), 'warn');
 });
 
 // ============================================================
-// PROFILES
+// DOWNLOADED PROFILES (IndexedDB Cursor Pagination + Search + Clear All)
 // ============================================================
-async function loadProfiles() {
-  const res = await sendMsg('GET_PROFILES');
-  if (res.ok) {
-    profilesCache = res.data || [];
-    renderProfiles();
+const PROFILES_PAGE_SIZE = 60;
+let profilesPage = 0;
+let profilesTotalMatched = 0;
+let profilesTotalAll = 0;
+let profilesReqSeq = 0;
+let profilesSearchTimer = null;
+
+async function loadProfiles({ resetPage = false } = {}) {
+  if (resetPage) profilesPage = 0;
+  const reqId = ++profilesReqSeq;
+  const query = (document.getElementById('prof-search')?.value || '').trim();
+  const isFiltered = Boolean(query);
+
+  const res = await sendMsg('GET_PROFILES_PAGE', {
+    offset: profilesPage * PROFILES_PAGE_SIZE,
+    limit: PROFILES_PAGE_SIZE,
+    query
+  });
+  if (reqId !== profilesReqSeq || !res.ok || !res.data) return;
+
+  const data = res.data;
+  profilesTotalMatched = data.totalMatched || 0;
+  profilesTotalAll = data.totalAll || 0;
+
+  const maxPage = Math.max(0, Math.ceil(profilesTotalMatched / PROFILES_PAGE_SIZE) - 1);
+  if (profilesPage > maxPage && profilesTotalMatched > 0) {
+    profilesPage = maxPage;
+    return loadProfiles();
   }
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  profilesCache = items;
+
+  const countPill = document.getElementById('prof-count-pill');
+  if (countPill) {
+    countPill.textContent = isFiltered
+      ? t(
+          'profCountFilteredBadge',
+          { shown: formatCompactCount(profilesTotalMatched), total: formatCompactCount(profilesTotalAll) },
+          activeLang
+        )
+      : t('profCountBadge', { n: formatCompactCount(profilesTotalAll) }, activeLang);
+    countPill.title = `${profilesTotalMatched} / ${profilesTotalAll}`;
+  }
+
+  const clearAllBtn = document.getElementById('prof-clear-all');
+  if (clearAllBtn) clearAllBtn.disabled = profilesTotalAll === 0;
+
+  renderProfiles(items, isFiltered);
+  renderPagerBar({
+    barId: 'profiles-pagination',
+    infoId: 'prof-pager-info',
+    firstId: 'prof-page-first',
+    prevId: 'prof-page-prev',
+    nextId: 'prof-page-next',
+    lastId: 'prof-page-last',
+    page: profilesPage,
+    pageSize: PROFILES_PAGE_SIZE,
+    totalMatched: profilesTotalMatched
+  });
 }
 
-function renderProfiles() {
+function renderProfiles(items = profilesCache, isFiltered = false) {
   const grid = document.getElementById('profiles-grid');
-  if (profilesCache.length === 0) {
-    grid.innerHTML = `<div class="card" style="grid-column:1/-1;"><div class="empty-state"><div class="empty-state-title">${escapeHtml(t('profEmptyTitle', {}, activeLang))}</div><div>${escapeHtml(t('profEmptyDesc', {}, activeLang))}</div></div></div>`;
+  if (!items || items.length === 0) {
+    const emptyTitle = t(isFiltered ? 'profSearchEmptyTitle' : 'profEmptyTitle', {}, activeLang);
+    const emptyDesc = t(isFiltered ? 'profSearchEmptyDesc' : 'profEmptyDesc', {}, activeLang);
+    grid.innerHTML = `<div class="card" style="grid-column:1/-1;"><div class="empty-state"><div class="empty-state-title">${escapeHtml(emptyTitle)}</div><div>${escapeHtml(emptyDesc)}</div></div></div>`;
     return;
   }
 
-  grid.innerHTML = profilesCache
+  grid.innerHTML = items
     .map((p) => {
       const initial = escapeHtml((p.username || '?').charAt(0).toUpperCase());
       const avatarImg = p.avatarUrl
@@ -654,12 +844,53 @@ function renderProfiles() {
     .join('');
 }
 
+document.getElementById('prof-search')?.addEventListener('input', () => {
+  if (profilesSearchTimer) clearTimeout(profilesSearchTimer);
+  profilesSearchTimer = setTimeout(() => {
+    loadProfiles({ resetPage: true });
+  }, 180);
+});
+document.getElementById('prof-page-first')?.addEventListener('click', () => {
+  if (profilesPage > 0) {
+    profilesPage = 0;
+    loadProfiles();
+  }
+});
+document.getElementById('prof-page-prev')?.addEventListener('click', () => {
+  if (profilesPage > 0) {
+    profilesPage--;
+    loadProfiles();
+  }
+});
+document.getElementById('prof-page-next')?.addEventListener('click', () => {
+  const maxPage = Math.max(0, Math.ceil(profilesTotalMatched / PROFILES_PAGE_SIZE) - 1);
+  if (profilesPage < maxPage) {
+    profilesPage++;
+    loadProfiles();
+  }
+});
+document.getElementById('prof-page-last')?.addEventListener('click', () => {
+  const maxPage = Math.max(0, Math.ceil(profilesTotalMatched / PROFILES_PAGE_SIZE) - 1);
+  if (profilesPage !== maxPage) {
+    profilesPage = maxPage;
+    loadProfiles();
+  }
+});
+
+document.getElementById('prof-clear-all')?.addEventListener('click', async () => {
+  if (!confirm(t('confirmClearProfiles', {}, activeLang))) return;
+  await sendMsg('CLEAR_PROFILES');
+  profilesPage = 0;
+  await loadProfiles();
+  showToast(t('toastProfilesCleared', {}, activeLang), 'warn');
+});
+
 document.getElementById('profiles-grid').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-del-prof]');
   if (!btn) return;
   const username = btn.dataset.delProf;
   await sendMsg('DELETE_PROFILE', { username });
-  loadProfiles();
+  await loadProfiles();
   showToast(t('toastProfRemoved', { user: username }, activeLang), 'info');
 });
 
@@ -1291,7 +1522,7 @@ function renderDevConsole() {
       ['Download Mode', cfg.downloadMode || 'standard'],
       ['Direct Folder', `${df.status || 'inactive'}${df.folderName ? ` (${df.folderName})` : ''}`],
       ['Scan Engine', `${cfg.scanEngine || 'hybrid'} · speed=${cfg.autoScrollSpeed || 'normal'}`],
-      ['Queue', `pending=${q.pending || 0} · dl=${q.downloading || 0} · paused=${q.paused || 0} · failed=${q.failed || 0}`],
+      ['Queue', `pending=${q.pending || 0} · dl=${q.downloading || 0} · paused=${q.paused || 0} · done=${q.completed || 0} · failed=${q.failed || 0}`],
       ['Path Conflict', currentState.filenameConflictState?.detected ? 'DETECTED' : 'None'],
       ['Active Tab Scans', scanDesc]
     ];
@@ -1491,7 +1722,21 @@ if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
 // ============================================================
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATE_UPDATED') {
+    const prevTotalDl = currentState?.stats?.totalDownloaded;
+    const prevTotalProf = currentState?.stats?.trackedProfiles;
     renderState(msg.payload);
+    if (
+      document.getElementById('view-history')?.classList.contains('is-active') &&
+      msg.payload?.stats?.totalDownloaded !== prevTotalDl
+    ) {
+      loadHistory();
+    }
+    if (
+      document.getElementById('view-profiles')?.classList.contains('is-active') &&
+      (msg.payload?.stats?.trackedProfiles !== prevTotalProf || msg.payload?.stats?.totalDownloaded !== prevTotalDl)
+    ) {
+      loadProfiles();
+    }
     if (document.getElementById('view-dev')?.classList.contains('is-active')) {
       renderDevConsole();
     }

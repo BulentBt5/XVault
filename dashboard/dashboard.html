@@ -85,6 +85,17 @@
       max-width: 1160px;
       width: 100%;
     }
+    @media (max-width: 960px) {
+      .main {
+        padding: 20px 18px;
+      }
+    }
+    .card,
+    .two-col > *,
+    .stats-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
     .page-header {
       display: flex;
       align-items: center;
@@ -337,26 +348,32 @@
     /* Settings Form */
     .form-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
+      min-width: 0;
     }
-    @media (max-width: 820px) {
-      .form-grid { grid-template-columns: 1fr; }
+    @media (max-width: 960px) {
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
     }
     .field {
       display: flex;
       flex-direction: column;
       gap: 6px;
+      min-width: 0;
+      max-width: 100%;
     }
     .field-full { grid-column: 1 / -1; }
     .field label {
       font-size: 12px;
       font-weight: 700;
       color: var(--text-secondary);
+      overflow-wrap: anywhere;
     }
     .field-hint {
       font-size: 11px;
       color: var(--text-muted);
+      overflow-wrap: anywhere;
+      line-height: 1.45;
     }
     .code-preview {
       background: var(--bg-base);
@@ -367,20 +384,32 @@
       font-size: 12px;
       color: #34d399;
       margin-top: 4px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      height: 30px;
-      padding: 0 10px;
+      min-height: 32px;
+      height: auto;
+      padding: 6px 10px;
+      min-width: 0;
+      max-width: 100%;
       background: var(--bg-base);
       border: 1px solid var(--border-strong);
       border-radius: 8px;
       font-size: 12.5px;
       cursor: pointer;
       transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .toggle-row > span:first-child {
+      min-width: 0;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
     }
     .toggle-row:hover {
       border-color: rgba(255, 255, 255, 0.24);
@@ -647,11 +676,37 @@
       align-items: center;
       margin-bottom: 18px;
     }
-    @media (max-width: 820px) {
+    .pager-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .pager-bar.is-visible {
+      display: flex;
+    }
+    .pager-info {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .pager-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    @media (max-width: 860px) {
       .dev-action-bar .btn:has(.icon),
       .page-header .btn:has(.icon) {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        min-width: 34px;
+        height: 34px;
         padding: 0;
         justify-content: center;
         gap: 0;
@@ -886,7 +941,7 @@
       <div class="brand-icon"><img src="../assets/icons/icon.svg" alt="XVault" /></div>
       <div>
         <div class="brand-name">XVault Pro</div>
-        <div class="brand-sub"><span id="app-version-label">v1.7.0</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
+        <div class="brand-sub"><span id="app-version-label">v1.13.0</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
       </div>
     </div>
 
@@ -903,7 +958,7 @@
         <span class="nav-badge" id="nav-history-count">0</span>
       </button>
       <button class="nav-item" data-view="profiles">
-        <span class="nav-item-left"><span class="icon icon-users"></span><span data-i18n="navProfiles">Tracked Profiles</span></span>
+        <span class="nav-item-left"><span class="icon icon-users"></span><span data-i18n="navProfiles">Downloaded Profiles</span></span>
         <span class="nav-badge" id="nav-profiles-count">0</span>
       </button>
       <button class="nav-item" data-view="backup">
@@ -1052,9 +1107,9 @@
           <div class="stat-card-sub" id="ov-queue-status" data-i18n="statusReady">Ready</div>
         </div>
         <div class="stat-card">
-          <div class="stat-card-lbl" data-i18n="ovCardProfiles">Tracked Profiles</div>
+          <div class="stat-card-lbl" data-i18n="ovCardProfiles">Downloaded Profiles</div>
           <div class="stat-card-val" id="ov-profiles">0</div>
-          <div class="stat-card-sub" data-i18n="ovCardProfilesSub">Bulk scans & history</div>
+          <div class="stat-card-sub" data-i18n="ovCardProfilesSub">Profiles with saved media</div>
         </div>
         <div class="stat-card">
           <div class="stat-card-lbl" data-i18n="ovCardSkipped">Duplicates Skipped (Session)</div>
@@ -1085,10 +1140,10 @@
           <h1 class="page-title" data-i18n="qTitle">Download Queue</h1>
           <p class="page-desc" data-i18n="qDesc">Manage active, pending, paused, and failed downloads.</p>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button class="btn btn-warn" id="q-toggle-pause" data-i18n-title="tipPauseResume"><span class="icon icon-pause"></span> <span data-i18n="btnPause">Pause</span></button>
           <button class="btn btn-secondary" id="q-retry-failed" data-i18n-title="tipRetryFailed"><span class="icon icon-refresh-cw"></span> <span data-i18n="qRetryAll">Retry Failed</span></button>
-          <button class="btn btn-secondary" id="q-clear-done" data-i18n="qClearDone" data-i18n-title="tipClearDone">Clear Completed</button>
+          <button class="btn btn-secondary" id="q-clear-done" data-i18n-title="tipClearDone"><span class="icon icon-check-check"></span> <span data-i18n="qClearDone">Clear Completed</span></button>
           <button class="btn btn-danger" id="q-clear-all" data-i18n-title="tipClearAllQueue"><span class="icon icon-trash-2"></span> <span data-i18n="qClearAll">Clear All Queue</span></button>
         </div>
       </div>
@@ -1124,7 +1179,7 @@
         <button class="btn btn-danger btn-sm" id="hist-clear-all" data-i18n-title="tipClearHistory"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="histClearAll">Clear All History</span></button>
       </div>
 
-      <div class="toolbar">
+      <div class="toolbar" style="align-items:center;">
         <input type="text" class="input" id="hist-search" data-i18n-placeholder="histSearchPlaceholder" placeholder="Search username or Tweet ID..." />
         <select class="select" id="hist-type-filter">
           <option value="all" data-i18n="allTypes">All Types</option>
@@ -1132,6 +1187,7 @@
           <option value="video" data-i18n="mediaVideos">Videos</option>
           <option value="animated_gif" data-i18n="mediaGifs">GIFs</option>
         </select>
+        <span class="pill pill-idle" id="hist-count-pill" style="height:30px; padding:0 12px; margin-left:auto;">0</span>
       </div>
 
       <div class="table-wrap">
@@ -1149,17 +1205,40 @@
           <tbody id="history-tbody"></tbody>
         </table>
       </div>
+      <div class="pager-bar" id="history-pagination">
+        <span class="pager-info" id="hist-pager-info"></span>
+        <div class="pager-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="hist-page-first" data-i18n-title="pagerFirstTip">«</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="hist-page-prev" data-i18n="pagerPrev">Prev</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="hist-page-next" data-i18n="pagerNext">Next</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="hist-page-last" data-i18n-title="pagerLastTip">»</button>
+        </div>
+      </div>
     </section>
 
     <!-- PROFILES -->
     <section class="view-section" id="view-profiles">
       <div class="page-header">
         <div>
-          <h1 class="page-title" data-i18n="profTitle">Tracked Profiles</h1>
-          <p class="page-desc" data-i18n="profDesc">Twitter/X profiles you have downloaded from or scanned.</p>
+          <h1 class="page-title" data-i18n="profTitle">Downloaded Profiles</h1>
+          <p class="page-desc" data-i18n="profDesc">Twitter/X profiles you have downloaded media from.</p>
         </div>
+        <button type="button" class="btn btn-danger btn-sm" id="prof-clear-all" data-i18n-title="tipClearAllProfiles"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="profClearAll">Delete All</span></button>
+      </div>
+      <div class="toolbar" style="align-items:center;">
+        <input type="text" class="input" id="prof-search" data-i18n-placeholder="profSearchPlaceholder" placeholder="Search profile username..." />
+        <span class="pill pill-idle" id="prof-count-pill" style="height:30px; padding:0 12px; margin-left:auto;">0</span>
       </div>
       <div class="profiles-grid" id="profiles-grid"></div>
+      <div class="pager-bar" id="profiles-pagination">
+        <span class="pager-info" id="prof-pager-info"></span>
+        <div class="pager-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="prof-page-first" data-i18n-title="pagerFirstTip">«</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prof-page-prev" data-i18n="pagerPrev">Prev</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prof-page-next" data-i18n="pagerNext">Next</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prof-page-last" data-i18n-title="pagerLastTip">»</button>
+        </div>
+      </div>
     </section>
 
     <!-- BACKUP & RESTORE -->
@@ -1300,7 +1379,7 @@
             <span>Pause, Resume & Rate-Limit Protection</span>
           </div>
           <p>
-            Freeze scanning and downloads anytime with <strong>Pause</strong> and resume right where you left off later.
+            During a bulk scan, clicking <strong>Pause</strong> stops adding new posts while already-queued files finish downloading cleanly (and unlocks <strong>Cancel</strong>); when no scan is running, <strong>Pause</strong> freezes active downloads directly.
             To stay safe from X rate limits, keeping concurrency at <strong>2 or 3</strong> and delay around <strong>450 ms</strong> in Settings is recommended.
           </p>
         </div>
@@ -1397,7 +1476,7 @@
             <span>Duraklat, Devam Et & Hız Koruması</span>
           </div>
           <p>
-            İndirmeyi ve otomatik taramayı istediğiniz an <strong>Duraklat</strong> ile dondurup daha sonra kaldığınız yerden devam ettirebilirsiniz.
+            Toplu tarama sürerken <strong>Duraklat</strong> butonuna bastığınızda yeni gönderi taraması durur, kuyruktaki dosyalar ise eksiksiz tamamlanana kadar inmeye devam eder (ve <strong>İptal</strong> kilidi açılır); aktif tarama yokken <strong>Duraklat</strong> doğrudan indirmeleri dondurur.
             X hız sınırına takılmamak için Ayarlar'dan eşzamanlı indirme sayısını <strong>2 veya 3</strong>, bekleme süresini <strong>450 ms</strong> civarında tutmanız önerilir.
           </p>
         </div>
@@ -1564,9 +1643,22 @@
 
         <!-- English Changelog -->
         <div data-lang-only="en">
+          <div class="changelog-item" data-version="v1.13.0">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.13.0</span>
+              <span>New X Layout Support, Profile &amp; Cover Buttons, Smart Queue Drain &amp; Large-Library Pagination</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>Updated X Layout &amp; Fullscreen Video Support:</strong> Restored download buttons across all feeds, profiles, Bookmarks (<code>/i/history</code>), Likes (<code>/i/history/likes</code>), and fullscreen auto-advancing videos.</li>
+              <li><strong>Profile &amp; Cover Photo Downloads:</strong> Added one-click original-resolution download buttons directly on profile avatars and cover banners.</li>
+              <li><strong>Smart Two-Stage Pause &amp; Unified Controls:</strong> Pausing during a bulk scan now stops scanning while letting already-queued files finish downloading cleanly; unified <strong>Pause / Resume</strong> and <strong>Cancel</strong> controls with live synchronized counters across the on-page card, Side Panel, Popup, and Dashboard.</li>
+              <li><strong>Separate Task Isolation:</strong> Switching between a paused profile and Bookmarks or Likes keeps each task's counters, queue filter chips, and folders completely separate.</li>
+              <li><strong>Downloaded Profiles &amp; Fast Pagination:</strong> Renamed <em>Tracked Profiles</em> to <strong>Downloaded Profiles</strong>, added a <strong>Delete All</strong> option, and upgraded History and Profiles to instant page-by-page navigation that stays fast even with hundreds of thousands of records.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.12.0">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.12.0</span>
+              <span class="pill pill-idle">v1.12.0</span>
               <span>Multi-Tab Isolation, Refreshed Icon &amp; One-Click Diagnostics</span>
             </div>
             <ul class="changelog-list">
@@ -1704,9 +1796,22 @@
 
         <!-- Turkish Changelog -->
         <div data-lang-only="tr">
+          <div class="changelog-item" data-version="v1.13.0">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.13.0</span>
+              <span>Yeni X Arayüz Uyumu, Profil/Kapak İndirme, Akıllı Kuyruk Tamamlama &amp; Hızlı Sayfalama</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>Yeni X Arayüzü &amp; Tam Ekran Video Uyumu:</strong> Akış, keşfet, profiller, Yer İşaretleri (<code>/i/history</code>), Beğeniler (<code>/i/history/likes</code>) ve tam ekranda otomatik geçen videolar için indirme butonları tam uyumlu hale getirildi.</li>
+              <li><strong>Profil &amp; Kapak Fotoğrafı İndirme:</strong> Profil sayfalarında profil fotoğrafı ve kapak görselini tek tıkla orijinal kalitede indirme butonları eklendi.</li>
+              <li><strong>Akıllı İki Aşamalı Duraklatma &amp; Sadeleştirilmiş Kontroller:</strong> Toplu tarama sırasında <strong>Duraklat</strong> seçildiğinde tarama durur, kuyruktaki dosyalar ise tamamlanana kadar inmeye devam eder; kart, Yan Panel, Popup ve Yönetim Paneli sayaçları ile <strong>Duraklat / Devam Et</strong> ve <strong>İptal</strong> butonları birebir eşitlendi.</li>
+              <li><strong>Görev Ayrımı (Profil, Yer İşaretleri &amp; Beğeniler):</strong> Yarım kalan bir profil indirmesi varken Yer İşaretleri veya Beğenilere geçildiğinde görevler, sayaçlar ve klasörler birbirine karışmadan ayrı yönetilir.</li>
+              <li><strong>İndirilen Profiller &amp; Yüksek Performanslı Sayfalama:</strong> <em>Takip Edilen Profiller</em> menüsü <strong>İndirilen Profiller</strong> olarak güncellendi, <strong>Tümünü Sil</strong> butonu eklendi ve yüz binlerce kayıtta dahi tarayıcıyı yormayan hızlı sayfalama altyapısına geçildi.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.12.0">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.12.0</span>
+              <span class="pill pill-idle">v1.12.0</span>
               <span>Çoklu Sekme İzolasyonu, Yeni İkon &amp; Tek Tıkla Hata Bildirimi</span>
             </div>
             <ul class="changelog-list">

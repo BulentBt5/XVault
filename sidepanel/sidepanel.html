@@ -39,8 +39,12 @@
       background: linear-gradient(135deg, rgba(29, 155, 240, 0.14), rgba(99, 102, 241, 0.14));
       border: 1px solid rgba(29, 155, 240, 0.3);
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 8px 11px;
       display: none;
+    }
+    .sp-bulk-banner.is-paused {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.34);
     }
     .sp-bulk-banner.is-visible {
       display: block;
@@ -49,9 +53,38 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      gap: 8px;
+      margin-bottom: 0;
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11.5px;
+    }
+    .sp-bulk-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .sp-bulk-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+    .sp-bulk-banner.is-paused .sp-bulk-dot {
+      background: #fbbf24;
+    }
+    #bulk-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #bulk-counts {
+      font-weight: 600;
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .sp-tabs {
       display: grid;
@@ -95,6 +128,92 @@
       background: var(--accent-soft);
       color: #38bdf8;
     }
+    .sp-task-groups {
+      display: none;
+      gap: 6px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      background: rgba(255, 255, 255, 0.015);
+    }
+    .sp-task-groups.is-visible {
+      display: flex;
+      align-items: center;
+    }
+    .sp-task-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .sp-task-chip:hover {
+      color: var(--text-primary);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .sp-task-chip.is-active {
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+    }
+    .sp-task-chip-del {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      margin-right: -3px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+      font-size: 10px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+    }
+    .sp-task-chip-del:hover {
+      background: rgba(239, 68, 68, 0.34);
+      color: #ffffff;
+    }
+    .q-src-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(99, 102, 241, 0.32);
+      color: #a5b4fc;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    :root[data-theme="light"] .sp-task-chip {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.15);
+      color: #475569;
+    }
+    :root[data-theme="light"] .sp-task-chip.is-active {
+      background: rgba(2, 132, 199, 0.12);
+      border-color: rgba(2, 132, 199, 0.4);
+      color: #0284c7;
+    }
+    :root[data-theme="light"] .q-src-tag {
+      background: rgba(79, 70, 229, 0.1);
+      border-color: rgba(79, 70, 229, 0.25);
+      color: #4338ca;
+    }
     .sp-list {
       flex: 1;
       overflow-y: auto;
@@ -123,6 +242,7 @@
     .q-info {
       flex: 1;
       min-width: 0;
+      overflow: hidden;
     }
     .q-title {
       font-size: 12px;
@@ -133,16 +253,30 @@
       text-overflow: ellipsis;
     }
     .q-sub {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--text-secondary);
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      margin-top: 2px;
+      gap: 4px 5px;
+      margin-top: 3px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .q-sub .pill {
+      height: 19px;
+      padding: 0 7px;
+      font-size: 10px;
+    }
+    .q-id {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
     }
     .q-actions {
       display: flex;
       gap: 4px;
+      flex-shrink: 0;
     }
     .icon-btn {
       width: 28px;
@@ -231,32 +365,60 @@
       </div>
     </div>
 
-    <div id="sp-conflict-banner" style="display:none; flex-direction:column; gap:7px; padding:9px 10px; border-radius:10px; background:rgba(56,189,248,0.11); border:1px solid rgba(56,189,248,0.42); color:#bae6fd; font-size:11.5px;">
+    <div id="sp-conflict-banner" style="display:none; flex-direction:column; gap:7px; padding:9px 10px; border-radius:10px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.48); color:#fde68a; font-size:11.5px;">
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:7px;">
-        <div style="display:flex; align-items:flex-start; gap:7px;">
-          <span class="icon icon-shield-check icon-sm" style="margin-top:2px; flex-shrink:0;"></span>
-          <span data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder. Switch to "Direct Folder Write" for conflict-free downloads.</span>
+        <div style="display:flex; align-items:flex-start; gap:7px; min-width:0;">
+          <span class="icon icon-info icon-sm" style="margin-top:2px; flex-shrink:0;"></span>
+          <div style="min-width:0;">
+            <div style="font-weight:700; margin-bottom:2px;" data-i18n="dfConflictTitle">Another extension overrode XVault's folder path</div>
+            <div data-i18n="dfConflictDesc">A download was saved outside its expected XVault subfolder. Switch to "Direct Folder Write" for conflict-free downloads.</div>
+            <div id="sp-conflict-actual" style="display:none; margin-top:4px; font-size:10.5px; opacity:0.9; word-break:break-all; font-family:ui-monospace, Consolas, monospace;"></div>
+          </div>
         </div>
         <button type="button" id="btn-sp-dismiss-conflict" class="icon-btn" style="width:22px; height:22px; flex-shrink:0;" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
       </div>
-      <button type="button" class="btn btn-primary btn-sm" id="btn-sp-enable-direct" style="width:100%;"><span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span></button>
+      <button type="button" class="btn btn-warn btn-sm" id="btn-sp-enable-direct" style="width:100%;"><span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span></button>
+    </div>
+
+    <div id="sp-setup-banner" style="display:none; flex-direction:column; gap:7px; padding:9px 10px; border-radius:10px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); color:#bae6fd; font-size:11.5px;">
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:7px;">
+        <div style="display:flex; align-items:flex-start; gap:7px; min-width:0;">
+          <span class="icon icon-folder-open icon-sm" style="margin-top:2px; flex-shrink:0;"></span>
+          <div style="min-width:0;">
+            <div style="font-weight:700; margin-bottom:2px;" data-i18n="dfSetupCardTitle">First Setup: Choose a Permanent Folder (Recommended)</div>
+            <div style="opacity:0.92;" data-i18n="dfSetupCardDesc">Standard Chrome Downloads is active. Pick a permanent folder so other extensions never override your XVault/username subfolders.</div>
+          </div>
+        </div>
+        <button type="button" id="btn-sp-dismiss-setup" class="icon-btn" style="width:22px; height:22px; flex-shrink:0;" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-sp-setup-pick" style="width:100%;"><span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfSetupCardBtn">Choose Permanent Folder</span></button>
     </div>
 
     <div class="sp-bulk-banner" id="bulk-banner">
       <div class="sp-bulk-top">
-        <span id="bulk-title">...</span>
+        <div class="sp-bulk-left">
+          <span class="sp-bulk-dot"></span>
+          <span id="bulk-title">...</span>
+        </div>
         <span id="bulk-counts">0</span>
-      </div>
-      <div class="sp-btn-row">
-        <button class="btn btn-warn btn-sm" id="btn-bulk-pause"><span class="icon icon-pause icon-sm"></span> <span data-i18n="btnPause">Pause</span></button>
-        <button class="btn btn-danger btn-sm" id="btn-bulk-stop"><span class="icon icon-square icon-sm"></span> <span data-i18n="btnStop">Stop</span></button>
       </div>
     </div>
 
     <div class="sp-btn-row">
-      <button class="btn btn-warn btn-sm" id="btn-pause-resume" data-i18n-title="tipPauseResume"><span class="icon icon-pause icon-sm"></span> <span data-i18n="btnPause">Pause</span></button>
-      <button class="btn btn-secondary btn-sm" id="btn-retry-failed" data-i18n-title="tipRetryFailed"><span class="icon icon-refresh-cw icon-sm"></span> <span data-i18n="btnFailed">Failed</span></button>
-      <button class="btn btn-secondary btn-sm" id="btn-clear-done" data-i18n-title="tipClearDone"><span class="icon icon-trash-2 icon-sm"></span> <span data-i18n="btnClear">Clear</span></button>
+      <button type="button" class="btn btn-warn btn-sm" id="btn-sp-primary"><span class="icon icon-pause icon-sm"></span> <span data-i18n="btnPause">Pause</span></button>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-sp-secondary"><span class="icon icon-x icon-sm"></span> <span data-i18n="btnCancel">Cancel</span></button>
+    </div>
+  </div>
+
+  <div class="ext-modal-overlay" id="sp-confirm-modal" role="dialog" aria-modal="true">
+    <div class="ext-modal-card">
+      <div class="ext-modal-title" id="sp-confirm-title"></div>
+      <div class="ext-modal-body" id="sp-confirm-body"></div>
+      <div class="ext-modal-actions" id="sp-confirm-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-sp-confirm-finish-scan" style="display:none;"></button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-sp-confirm-keep"></button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-sp-confirm-cancel"></button>
+      </div>
     </div>
   </div>
 
@@ -265,6 +427,8 @@
     <button class="sp-tab" data-filter="completed"><span data-i18n="spTabCompleted">Completed</span> <span class="sp-tab-cnt" id="cnt-completed">0</span></button>
     <button class="sp-tab" data-filter="failed"><span data-i18n="spTabFailed">Failed</span> <span class="sp-tab-cnt" id="cnt-failed">0</span></button>
   </div>
+
+  <div class="sp-task-groups" id="sp-task-groups"></div>
 
   <div class="sp-list" id="queue-list"></div>
 

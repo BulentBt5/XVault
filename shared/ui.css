@@ -191,9 +191,76 @@ body {
   line-height: 1;
 }
 
-.btn:disabled {
-  opacity: 0.45;
+.btn:disabled,
+.btn.is-locked {
+  opacity: 0.42;
   cursor: not-allowed;
+}
+
+.btn:active:not(:disabled):not(.is-locked) {
+  transform: scale(0.98);
+}
+
+@keyframes xvaultResumePulse {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.6px); }
+}
+
+.icon.is-resume-anim {
+  animation: xvaultResumePulse 1.3s ease-in-out infinite;
+}
+
+/* Unified In-App Confirmation Modal (Side Panel & Popup) */
+.ext-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(5, 8, 14, 0.74);
+  backdrop-filter: blur(3px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.ext-modal-overlay.is-open {
+  display: flex;
+}
+.ext-modal-card {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 15px 16px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+  color: var(--text-primary);
+  animation: fadeUp 0.16s ease-out;
+}
+.ext-modal-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--text-primary);
+}
+.ext-modal-body {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 13px;
+}
+.ext-modal-actions {
+  display: flex;
+  gap: 8px;
+}
+.ext-modal-actions .btn {
+  flex: 1;
+}
+.ext-modal-actions.is-stacked {
+  flex-direction: column;
+}
+.ext-modal-actions.is-stacked .btn {
+  flex: none;
+  width: 100%;
 }
 
 .btn-sm {
@@ -634,6 +701,7 @@ input[type="number"] {
 .icon-video { -webkit-mask-image: url("../assets/icons/lucide/video.svg"); mask-image: url("../assets/icons/lucide/video.svg"); }
 .icon-film { -webkit-mask-image: url("../assets/icons/lucide/film.svg"); mask-image: url("../assets/icons/lucide/film.svg"); }
 .icon-check { -webkit-mask-image: url("../assets/icons/lucide/check.svg"); mask-image: url("../assets/icons/lucide/check.svg"); }
+.icon-check-check { -webkit-mask-image: url("../assets/icons/lucide/check-check.svg"); mask-image: url("../assets/icons/lucide/check-check.svg"); }
 .icon-x { -webkit-mask-image: url("../assets/icons/lucide/x.svg"); mask-image: url("../assets/icons/lucide/x.svg"); }
 .icon-copy { -webkit-mask-image: url("../assets/icons/lucide/copy.svg"); mask-image: url("../assets/icons/lucide/copy.svg"); }
 .icon-external-link { -webkit-mask-image: url("../assets/icons/lucide/external-link.svg"); mask-image: url("../assets/icons/lucide/external-link.svg"); }

@@ -20,6 +20,12 @@
   // In-memory media cache keyed by tweetId -> MediaItem[] (FIFO-capped to prevent unbounded RAM growth)
   const MAX_TWEET_CACHE_SIZE = 1500;
   const tweetMediaCache = new Map();
+  // Secondary index keyed by sourceTweetId (media.source_status_id_str) -> MediaItem[] for cross-posted videos
+  const sourceTweetMediaCache = new Map();
+  // Pending on-demand tweet resolution callbacks keyed by requestId
+  const pendingTweetResolvers = new Map();
+  let resolveReqSeq = 0;
+
   function cacheTweetMedia(tweetId, list) {
     if (tweetMediaCache.has(tweetId)) {
       tweetMediaCache.delete(tweetId);
@@ -29,6 +35,48 @@
       const oldestKey = tweetMediaCache.keys().next().value;
       tweetMediaCache.delete(oldestKey);
     }
+    for (const it of list) {
+      if (it?.sourceTweetId && it.sourceTweetId !== String(tweetId)) {
+        const srcList = sourceTweetMediaCache.get(it.sourceTweetId) || [];
+        if (!srcList.some((x) => x.mediaId === it.mediaId)) {
+          srcList.push(it);
+          sourceTweetMediaCache.set(it.sourceTweetId, srcList);
+          if (sourceTweetMediaCache.size > MAX_TWEET_CACHE_SIZE) {
+            const oldestSrc = sourceTweetMediaCache.keys().next().value;
+            sourceTweetMediaCache.delete(oldestSrc);
+          }
+        }
+      }
+    }
+  }
+
+  function requestTweetMediaFromInterceptor(tweetId, timeoutMs = 4500) {
+    return new Promise((resolve) => {
+      const idStr = String(tweetId || '').trim();
+      if (!idStr) {
+        resolve([]);
+        return;
+      }
+      const requestId = `req_${Date.now()}_${++resolveReqSeq}`;
+      const timer = setTimeout(() => {
+        pendingTweetResolvers.delete(requestId);
+        resolve([]);
+      }, timeoutMs);
+      pendingTweetResolvers.set(requestId, (items) => {
+        clearTimeout(timer);
+        pendingTweetResolvers.delete(requestId);
+        resolve(Array.isArray(items) ? items : []);
+      });
+      window.postMessage(
+        {
+          source: 'XVAULT_CONTENT',
+          type: 'RESOLVE_TWEET_MEDIA',
+          requestId,
+          tweetId: idStr
+        },
+        '*'
+      );
+    });
   }
   // Set of already-downloaded tweetIds and mediaKeys from IndexedDB
   let downloadedTweetIds = new Set();
@@ -39,6 +87,7 @@
     active: false,
     paused: false,
     username: null,
+    taskKey: null,
     contextKind: 'profile', // 'profile' | 'own_posts' | 'bookmarks' | 'likes'
     contextLabel: '',
     collectionOwner: null,
@@ -50,6 +99,7 @@
     scannedCount: 0,
     queuedCount: 0,
     skippedCount: 0,
+    localSkippedCount: 0,
     consecutiveKnown: 0,
     stopThreshold: 18,
     idleRounds: 0,
@@ -62,10 +112,14 @@
   };
 
   let queueStatus = {
+    taskKey: null,
     remaining: 0,
     downloading: 0,
     completed: 0,
+    failed: 0,
     total: 0,
+    otherRemaining: 0,
+    otherTasks: [],
     isPaused: false
   };
 
@@ -102,7 +156,8 @@
       video: 'Video',
       gif: 'GIF',
       scanned: 'Scanned',
-      queued: 'Queued',
+      queued: 'In Queue',
+      completedStat: 'Completed',
       skipped: 'Skipped',
       posts: 'Posts',
       bookmarks: 'Bookmarks',
@@ -116,6 +171,7 @@
       resumeDl: 'Resume Download',
       scanning: 'Scanning...',
       downloading: 'Downloading...',
+      scanPaused: 'Scan Paused',
       paused: 'Paused',
       completed: 'Completed',
       downloaded: 'downloaded',
@@ -135,8 +191,10 @@
       toastApiScanning: 'Scanning in background via Fast API...',
       toastReachedEnd: 'Reached end of profile ✓',
       toastDupReached: 'Reached previously downloaded items. Scan complete ✓',
-      toastPaused: 'Scan and downloads paused.',
-      toastResumed: 'Scan and downloads resumed.',
+      toastScanPausedDraining: 'Scan paused — queued files keep downloading.',
+      toastScanPaused: 'Scan paused.',
+      toastPaused: 'Downloads paused.',
+      toastResumed: 'Resumed.',
       toastDoneDefault: 'Completed',
       toastApiFallback: 'API limit/access — switched to scroll fallback (continuing losslessly).',
       toastApiStopped: 'Fast API stopped. You can enable Hybrid mode in Settings.',
@@ -150,7 +208,45 @@
       modeAllTip: 'Scan the entire profile to the end while skipping duplicates',
       contextLostToast: 'XVault was updated — please refresh this X tab (F5) to continue.',
       refreshPageBtn: 'Refresh Page (F5)',
-      scrollTopTip: 'Scroll back to top of page'
+      scrollTopTip: 'Scroll back to top of page',
+      dlAvatarTip: 'Download profile photo (original)',
+      dlAvatarDoneTip: 'Profile photo downloaded (Click to download again)',
+      dlBannerTip: 'Download cover photo (original)',
+      dlBannerDoneTip: 'Cover photo downloaded (Click to download again)',
+      toastPathConflict: 'Downloaded to Downloads folder (another extension overrode XVault subfolder). Click the XVault icon (!) to choose a permanent folder.',
+      toastDownloadFailed: 'Download failed: {reason}',
+      toastFolderPermPaused: 'Added to queue, but folder permission is needed (downloads paused). Click the XVault (!) icon to approve your folder.',
+      toastAddedWhilePaused: 'Added to queue, but downloads are currently paused. Click "Resume" in XVault.',
+      cancel: 'Cancel',
+      keepQueue: 'Keep Queue',
+      confirmCancelBtn: 'Cancel & Clear',
+      tipStartScan: 'Start bulk media scan and download for this page',
+      tipRescan: 'Scan this page again for media',
+      tipPauseScan: 'Pause profile scan (already queued files keep downloading)',
+      tipResumeScan: 'Resume paused profile scan',
+      tipStopScan: 'Stop active profile scan (already queued items stay in queue)',
+      tipPauseDl: 'Temporarily pause downloads (pause first to enable Cancel)',
+      tipResumeDl: 'Resume paused downloads from where they left off',
+      tipCancelLocked: 'Pause first ("Pause") before canceling',
+      tipCancelQueue: 'Cancel active scan or clear remaining queued downloads',
+      cancelModalTitle: 'Cancel Active Task?',
+      cancelModalBody: '{n} remaining queued media item(s) will be canceled and removed from the queue (already downloaded files on disk are untouched).',
+      cancelScanAndQueueBody: 'Profile scan is paused while {n} queued item(s) continue downloading. What would you like to do?',
+      cancelScanOnlyBody: 'Finish and close the paused profile scan? (Downloaded files are kept.)',
+      finishScanOnlyDoneBtn: 'Finish Scan',
+      stopScanKeepDlBtn: 'Finish Scan Only (Download {n} queued)',
+      cancelAllTaskBtn: 'Cancel All & Clear Queue',
+      toastScanFinishedDownloading: 'Scan finished — downloading queued files.',
+      toastPauseFirstToCancel: 'Pause first ("Pause") before canceling.',
+      toastQueueCanceled: 'Download queue canceled and cleared.',
+      otherTaskPausedBanner: 'Other paused task: {label} ({n} in queue)',
+      otherTaskActiveBanner: 'Other active task: {label} ({n} in queue)',
+      otherTaskClearBtn: 'Cancel Other',
+      otherTaskClearedToast: 'Canceled previous queued task.',
+      otherTaskModalTitle: 'Paused Task Waiting in Queue',
+      otherTaskModalBody: '{label} still has {n} paused file(s) in queue. Each task saves into its own separate folder without mixing. How would you like to proceed?',
+      otherTaskKeepAndStartBtn: 'Resume Both & Start Scan',
+      otherTaskDiscardAndStartBtn: 'Cancel Previous ({n}) & Download Only This'
     },
     tr: {
       title: 'XVault Toplu İndirme',
@@ -164,8 +260,9 @@
       video: 'Video',
       gif: 'GIF',
       scanned: 'Taranan',
-      queued: 'Kuyruğa Eklenen',
-      skipped: 'Atlanan Tekrar',
+      queued: 'Kuyrukta',
+      completedStat: 'Tamamlandı',
+      skipped: 'Atlanan',
       posts: 'Gönderiler',
       bookmarks: 'Yer İşaretleri',
       likes: 'Beğeniler',
@@ -178,6 +275,7 @@
       resumeDl: 'İndirmeyi Sürdür',
       scanning: 'Taranıyor...',
       downloading: 'İndiriliyor...',
+      scanPaused: 'Tarama Duraklatıldı',
       paused: 'Duraklatıldı',
       completed: 'Tamamlandı',
       downloaded: 'indirildi',
@@ -197,8 +295,10 @@
       toastApiScanning: 'Hızlı API ile arka planda taranıyor...',
       toastReachedEnd: 'Profil sonuna ulaşıldı ✓',
       toastDupReached: 'Daha önce indirilen içeriğe ulaşıldı. Tarama tamamlandı ✓',
-      toastPaused: 'Tarama ve indirme duraklatıldı.',
-      toastResumed: 'Tarama ve indirme devam ediyor.',
+      toastScanPausedDraining: 'Tarama duraklatıldı — kuyruktaki dosyalar tamamlanıyor.',
+      toastScanPaused: 'Tarama duraklatıldı.',
+      toastPaused: 'İndirmeler duraklatıldı.',
+      toastResumed: 'Devam ediyor.',
       toastDoneDefault: 'Tamamlandı',
       toastApiFallback: 'API sınırı/erişim — kaydırma yedeğine geçildi (kayıpsız devam ediyor).',
       toastApiStopped: 'Hızlı API durduruldu. Ayarlardan Hibrit modu seçebilirsiniz.',
@@ -212,7 +312,45 @@
       modeAllTip: 'Tekrarları atlayarak profilin sonuna kadar tarar',
       contextLostToast: 'XVault güncellendi — devam etmek için lütfen bu X sayfasını yenileyin (F5).',
       refreshPageBtn: 'Sayfayı Yenile (F5)',
-      scrollTopTip: 'Sayfa başına kaydır'
+      scrollTopTip: 'Sayfa başına kaydır',
+      dlAvatarTip: 'Profil fotoğrafını indir (orijinal)',
+      dlAvatarDoneTip: 'Profil fotoğrafı indirildi (Tekrar indirmek için tıkla)',
+      dlBannerTip: 'Kapak fotoğrafını indir (orijinal)',
+      dlBannerDoneTip: 'Kapak fotoğrafı indirildi (Tekrar indirmek için tıkla)',
+      toastPathConflict: 'Dosya İndirilenler klasörüne kaydedildi (başka bir eklenti XVault alt klasörünü ezdi). Kalıcı klasör seçmek için üstteki XVault (!) ikonuna tıklayın.',
+      toastDownloadFailed: 'İndirme başarısız: {reason}',
+      toastFolderPermPaused: 'Kuyruğa eklendi ancak klasör yazma izni gerekiyor (indirmeler duraklatıldı). Üstteki XVault (!) ikonuna tıklayıp klasör iznini onaylayın.',
+      toastAddedWhilePaused: 'Kuyruğa eklendi ancak indirme kuyruğu şu an duraklatılmış durumda. XVault menüsünden "Devam Et"e tıklayın.',
+      cancel: 'İptal',
+      keepQueue: 'Vazgeç',
+      confirmCancelBtn: 'İptal Et ve Temizle',
+      tipStartScan: 'Bu sayfa için toplu medya taramasını ve indirmeyi başlat',
+      tipRescan: 'Bu sayfayı medya için yeniden tara',
+      tipPauseScan: 'Profil taramasını duraklat (kuyruktaki dosyalar inmeye devam eder)',
+      tipResumeScan: 'Duraklatılan profil taramasına devam et',
+      tipStopScan: 'Profil taramasını durdur (kuyruğa alınan dosyalar kalır)',
+      tipPauseDl: 'İndirmeleri geçici olarak duraklat (İptal butonunu açmak için önce duraklatın)',
+      tipResumeDl: 'Duraklatılan indirmelere kaldığı yerden devam et',
+      tipCancelLocked: 'İptal etmek için önce "Duraklat" butonuna basın',
+      tipCancelQueue: 'Taramayı sonlandır veya sırada bekleyen indirmeleri iptal et',
+      cancelModalTitle: 'İndirme Görevi İptal Edilsin mi?',
+      cancelModalBody: 'Sırada bekleyen {n} medya indirme görevinden çıkarılacak (daha önce indirilmiş dosyalar silinmez). Onaylıyor musunuz?',
+      cancelScanAndQueueBody: 'Profil taraması duraklatıldı, kuyruktaki {n} medya inmeye devam ediyor. Ne yapmak istersiniz?',
+      cancelScanOnlyBody: 'Duraklatılan profil taraması sonlandırılsın mı? (İndirilen dosyalar korunur.)',
+      finishScanOnlyDoneBtn: 'Taramayı Bitir',
+      stopScanKeepDlBtn: 'Sadece Taramayı Bitir ({n} dosya insin)',
+      cancelAllTaskBtn: 'Tümünü İptal Et ve Temizle',
+      toastScanFinishedDownloading: 'Tarama bitirildi — sıradaki dosyalar indiriliyor.',
+      toastPauseFirstToCancel: 'İptal etmek için önce "Duraklat" butonuna basın.',
+      toastQueueCanceled: 'İndirme kuyruğu iptal edildi ve temizlendi.',
+      otherTaskPausedBanner: 'Duraklatılmış görev: {label} ({n} kuyrukta)',
+      otherTaskActiveBanner: 'Diğer aktif görev: {label} ({n} kuyrukta)',
+      otherTaskClearBtn: 'Görevi İptal Et',
+      otherTaskClearedToast: 'Önceki bekleyen görev iptal edildi.',
+      otherTaskModalTitle: 'Kuyrukta Duraklatılmış Başka Görev Var',
+      otherTaskModalBody: 'Kuyrukta {label} görevine ait bekleyen {n} dosya bulunuyor (her görev kendi ayrı klasörüne kaydedilir, dosyalar karışmaz). Nasıl devam etmek istersiniz?',
+      otherTaskKeepAndStartBtn: 'İkisini Birlikte Sürdür ve Başlat',
+      otherTaskDiscardAndStartBtn: 'Önceki Görevi İptal Et ({n}), Sadece Bunu İndir'
     }
   };
 
@@ -294,7 +432,9 @@
         if (img?.src) return img.src;
       }
     }
-    const headerImg = document.querySelector('a[href$="/photo"] img[src*="pbs.twimg.com/profile_images"]');
+    const headerImg =
+      document.querySelector('a[href$="/photo"] img[src*="pbs.twimg.com/profile_images"]') ||
+      document.querySelector('main img[src*="pbs.twimg.com/profile_images"]');
     return headerImg?.src || null;
   }
 
@@ -345,6 +485,90 @@
     });
   }
 
+  let queueNotifySeq = 0;
+
+  function formatOtherTasksLabel(otherTasks) {
+    const L = getHudDict();
+    if (!Array.isArray(otherTasks) || otherTasks.length === 0) return '';
+    const names = otherTasks.map((grp) => {
+      if (grp.kind === 'bookmarks') return L.bookmarks;
+      if (grp.kind === 'likes') return L.likes;
+      return `@${grp.target || 'profil'}`;
+    });
+    if (names.length === 1) return names[0];
+    return `${names[0]} +${names.length - 1}`;
+  }
+
+  function applyTabQueueUpdate(tq) {
+    if (!tq) return;
+    queueNotifySeq++;
+    const liveCtx = getBulkContext();
+    const activeTaskKey = bulk.active ? bulk.taskKey : (liveCtx?.taskKey || bulk.taskKey || null);
+    // If this notification was computed for a different route right before SPA navigation finished, ignore own-counts
+    if (tq.taskKey && activeTaskKey && tq.taskKey !== activeTaskKey) {
+      queueStatus.isPaused = Boolean(tq.isPaused);
+      updateHudStatusUI();
+      return;
+    }
+
+    const prevTotal = queueStatus.total;
+    const next = {
+      taskKey: tq.taskKey || activeTaskKey || null,
+      remaining: Number(tq.remaining) || 0,
+      downloading: Number(tq.downloading) || 0,
+      completed: Number(tq.completed) || 0,
+      failed: Number(tq.failed) || 0,
+      total: Number(tq.total) || 0,
+      otherRemaining: Number(tq.otherRemaining) || 0,
+      otherTasks: Array.isArray(tq.otherTasks) ? tq.otherTasks : [],
+      isPaused: Boolean(tq.isPaused),
+      scanActive: Boolean(tq.scanActive),
+      scanPaused: Boolean(tq.scanPaused)
+    };
+    queueStatus = next;
+
+    // Sync bulk.paused with authoritative background scanPaused state (independent of queue drain!)
+    if (bulk.active && typeof tq.scanPaused === 'boolean') {
+      const authoritativeScanPaused = Boolean(tq.scanPaused || next.isPaused);
+      if (Boolean(bulk.paused) !== authoritativeScanPaused) {
+        bulk.paused = authoritativeScanPaused;
+        window.postMessage(
+          { source: 'XVAULT_CONTENT', type: authoritativeScanPaused ? 'API_SCAN_PAUSE' : 'API_SCAN_RESUME' },
+          '*'
+        );
+      }
+    }
+
+    if (!bulk.active) {
+      if (next.total === 0) {
+        if (prevTotal > 0 || bulk.queuedCount > 0) {
+          bulk.finishedSession = false;
+          bulk.scannedCount = 0;
+          bulk.queuedCount = 0;
+          bulk.skippedCount = 0;
+          bulk.localSkippedCount = 0;
+        }
+      } else {
+        const delta = next.total - bulk.queuedCount;
+        bulk.queuedCount = next.total;
+        if (delta !== 0) {
+          bulk.scannedCount = Math.max(next.total + bulk.skippedCount, bulk.scannedCount + delta);
+        }
+        if (next.remaining === 0 && next.completed > 0) {
+          bulk.finishedSession = true;
+        }
+      }
+    } else if (next.total < prevTotal) {
+      const removed = prevTotal - next.total;
+      bulk.queuedCount = Math.max(0, Math.min(next.total, bulk.queuedCount - removed));
+      syncBulkStateToBackground();
+    }
+
+    updateHudCounters();
+    updateHudOtherTasksBanner();
+    updateHudStatusUI();
+  }
+
   async function syncQueueStatusFromBackground() {
     const res = await sendMsg('GET_STATE');
     if (res?.ok && res.data) {
@@ -353,15 +577,8 @@
       if (s.settings?.theme) hudThemePref = s.settings.theme;
       applyHudTheme();
       // Use strictly per-tab queue status so downloads running in Tab A never hijack Tab B's HUD
-      const tq = s.tabQueue || { remaining: 0, downloading: 0, completed: 0, total: 0, isPaused: Boolean(s.isPaused) };
-      queueStatus = {
-        remaining: Number(tq.remaining) || 0,
-        downloading: Number(tq.downloading) || 0,
-        completed: Number(tq.completed) || 0,
-        total: Number(tq.total) || 0,
-        isPaused: Boolean(tq.isPaused)
-      };
-      updateHudStatusUI();
+      const tq = s.tabQueue || { remaining: 0, downloading: 0, completed: 0, failed: 0, total: 0, isPaused: Boolean(s.isPaused) };
+      applyTabQueueUpdate(tq);
     }
   }
 
@@ -408,6 +625,12 @@
       return;
     }
 
+    if (msg.type === 'RESOLVE_TWEET_MEDIA_RESULT') {
+      const cb = msg.requestId ? pendingTweetResolvers.get(msg.requestId) : null;
+      if (cb) cb(msg.items || []);
+      return;
+    }
+
     if (msg.type !== 'MEDIA_BATCH') return;
 
     const items = Array.isArray(msg.items) ? msg.items : [];
@@ -444,6 +667,7 @@
 
     if (affectedTweetIds.size > 0) {
       scanDOMForTweets();
+      scanDOMForFullscreenMedia();
     }
   });
 
@@ -457,16 +681,60 @@
       if (payload?.mediaKey) downloadedMediaKeys.add(String(payload.mediaKey));
       updateAllTweetButtonsState();
       sendResponse({ ok: true });
+    } else if (type === 'MEDIA_DOWNLOAD_ALERT') {
+      const L = getHudDict();
+      if (payload?.kind === 'path_conflict') {
+        showToast(L.toastPathConflict, 'warn', 'dl-conflict');
+      } else if (payload?.kind === 'folder_issue') {
+        showToast(L.toastFolderPermPaused, 'warn', 'dl-folder-issue');
+      } else if (payload?.kind === 'download_failed') {
+        const msg = (L.toastDownloadFailed || 'Download failed: {reason}').replace(
+          '{reason}',
+          payload.reason || payload.code || 'Unknown'
+        );
+        showToast(msg, 'error', 'dl-error');
+      }
+      sendResponse({ ok: true });
+    } else if (type === 'QUEUE_CANCELED_NOTIFY') {
+      if (bulk.active || bulk.scrollTimer) {
+        window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_STOP' }, '*');
+        if (bulk.scrollTimer) {
+          clearInterval(bulk.scrollTimer);
+          bulk.scrollTimer = null;
+        }
+        bulk.active = false;
+        bulk.paused = false;
+        bulk.stopping = false;
+        bulk.activeMethod = null;
+      }
+      if (payload?.resetAll) {
+        queueStatus.completed = 0;
+        queueStatus.failed = 0;
+      }
+      queueStatus.remaining = 0;
+      queueStatus.downloading = 0;
+      queueStatus.otherRemaining = 0;
+      queueStatus.otherTasks = [];
+      queueStatus.isPaused = false;
+      queueStatus.total = queueStatus.completed + (queueStatus.failed || 0);
+      if (payload?.resetAll || queueStatus.total === 0) {
+        bulk.finishedSession = false;
+        bulk.scannedCount = 0;
+        bulk.queuedCount = 0;
+        bulk.skippedCount = 0;
+        bulk.localSkippedCount = 0;
+      } else {
+        bulk.queuedCount = queueStatus.total;
+        bulk.scannedCount = Math.max(bulk.queuedCount + bulk.skippedCount, bulk.queuedCount);
+        if (queueStatus.completed > 0) bulk.finishedSession = true;
+      }
+      if (hudEl) renderBulkHud();
+      updateHudCounters();
+      updateHudStatusUI();
+      sendResponse({ ok: true });
     } else if (type === 'QUEUE_PROGRESS_NOTIFY') {
       if (payload) {
-        queueStatus = {
-          remaining: Number(payload.remaining) || 0,
-          downloading: Number(payload.downloading) || 0,
-          completed: Number(payload.completed) || 0,
-          total: Number(payload.total) || 0,
-          isPaused: Boolean(payload.isPaused)
-        };
-        updateHudStatusUI();
+        applyTabQueueUpdate(payload);
       }
       sendResponse({ ok: true });
     } else if (type === 'REFRESH_DOWNLOADED_STATE') {
@@ -476,13 +744,15 @@
       openBulkHud(payload?.username || getBulkContext());
       sendResponse({ ok: true });
     } else if (type === 'BULK_SCAN_PAUSE') {
-      pauseBulkScan();
+      pauseBulkScan({ fromBackground: true });
       sendResponse({ ok: true });
     } else if (type === 'BULK_SCAN_RESUME') {
-      resumeBulkScan();
+      resumeBulkScan({ fromBackground: true });
       sendResponse({ ok: true });
     } else if (type === 'BULK_SCAN_STOP') {
-      stopBulkScan(getHudDict().toastUserStopped);
+      const L = getHudDict();
+      const customReason = payload?.reasonKey && L[payload.reasonKey] ? L[payload.reasonKey] : L.toastUserStopped;
+      stopBulkScan(customReason);
       sendResponse({ ok: true });
     }
     return false;
@@ -501,16 +771,35 @@
   }
 
   function getLoggedInUsername() {
-    // 1. Primary: X's left sidebar Profile link (<a data-testid="AppTabBar_Profile_Link" href="/username">)
+    // 1. Primary (legacy X UI): left sidebar Profile link
     const profileLink = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
     const href = profileLink?.getAttribute('href');
     if (href && /^\/[A-Za-z0-9_]+$/.test(href)) {
       return href.slice(1).toLowerCase();
     }
-    // 2. Fallback: Account Switcher button text (@username)
+    // 2. Legacy Account Switcher button text (@username)
     const switcher = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
     const match = switcher?.textContent?.match(/@([A-Za-z0-9_]{1,20})/);
     if (match) return match[1].toLowerCase();
+
+    // 3. New X UI (no data-testid): left navigation link whose href is /<username>
+    const navLinks = document.querySelectorAll('nav a[href], header a[href]');
+    for (const a of navLinks) {
+      if (a.closest('main')) continue;
+      const h = a.getAttribute('href') || '';
+      const m = h.match(/^\/([A-Za-z0-9_]{1,20})$/);
+      if (m && !RESERVED_PATHS.has(m[1].toLowerCase())) {
+        return m[1].toLowerCase();
+      }
+    }
+
+    // 4. New X UI fallback: bottom-left account button outside <main> containing @username
+    const outerButtons = document.querySelectorAll('button');
+    for (const b of outerButtons) {
+      if (b.closest('main')) continue;
+      const m = b.textContent?.match(/@([A-Za-z0-9_]{1,20})/);
+      if (m) return m[1].toLowerCase();
+    }
     return null;
   }
 
@@ -536,6 +825,7 @@
       if (p2 === 'likes') {
         return {
           kind: 'likes',
+          taskKey: 'likes',
           username: owner,
           collectionOwner: owner,
           label: `@${owner} · ${L.likes}`,
@@ -545,6 +835,7 @@
       }
       return {
         kind: 'bookmarks',
+        taskKey: 'bookmarks',
         username: 'bookmarks',
         collectionOwner: owner,
         label: `@${owner} · ${L.bookmarks}`,
@@ -558,6 +849,7 @@
       const owner = loggedIn || 'account';
       return {
         kind: 'bookmarks',
+        taskKey: 'bookmarks',
         username: 'bookmarks',
         collectionOwner: owner,
         label: `@${owner} · ${L.bookmarks}`,
@@ -574,6 +866,7 @@
       const owner = loggedIn || profileUser;
       return {
         kind: 'likes',
+        taskKey: 'likes',
         username: profileUser,
         collectionOwner: owner,
         label: `@${owner} · ${L.likes}`,
@@ -586,6 +879,7 @@
     if (loggedIn && profileUser === loggedIn) {
       return {
         kind: 'own_posts',
+        taskKey: `profile:${profileUser}`,
         username: profileUser,
         collectionOwner: profileUser,
         label: `@${profileUser} · ${L.posts}`,
@@ -597,6 +891,7 @@
     // Another user's profile
     return {
       kind: 'profile',
+      taskKey: `profile:${profileUser}`,
       username: profileUser,
       collectionOwner: null,
       label: `@${profileUser}`,
@@ -606,20 +901,64 @@
   }
 
   function extractTweetIdFromArticle(article) {
-    const links = article.querySelectorAll('a[href*="/status/"]');
+    // 1. Prefer the tweet's own timestamp permalink (<a href="/user/status/123"><time>...)
+    const timeLinks = article.querySelectorAll('a[href*="/status/"] time');
+    for (const timeEl of timeLinks) {
+      const a = timeEl.closest('a[href*="/status/"]');
+      const m = a?.getAttribute('href')?.match(/\/status\/(\d+)/);
+      if (m) return m[1];
+    }
+    // 2. Action-bar analytics link always belongs to the tweet itself (never an embedded video source attribution)
+    const analyticsLink = article.querySelector('a[href*="/status/"][href$="/analytics"]');
+    const am = analyticsLink?.getAttribute('href')?.match(/\/status\/(\d+)/);
+    if (am) return am[1];
+
+    // 3. Non-media status permalinks before media/attribution links
+    const links = Array.from(article.querySelectorAll('a[href*="/status/"]'));
+    for (const a of links) {
+      const href = a.getAttribute('href') || '';
+      if (/\/(video|photo)\/\d+/i.test(href)) continue;
+      const m = href.match(/\/status\/(\d+)/);
+      if (m) return m[1];
+    }
     for (const a of links) {
       const m = a.getAttribute('href')?.match(/\/status\/(\d+)/);
       if (m) return m[1];
     }
+    // 4. Focal tweet on /<user>/status/<id> pages may omit a status permalink inside the article
+    const pathMatch = window.location.pathname.match(/\/status\/(\d+)/);
+    if (pathMatch) return pathMatch[1];
     return null;
   }
 
   function extractUsernameFromArticle(article) {
+    if (!article) return 'unknown';
+    // Prefer analytics or non-media status permalink first so embedded video attribution doesn't override author
+    const analytics = article.querySelector('a[href*="/status/"][href$="/analytics"]');
+    const am = analytics?.getAttribute('href')?.match(/^\/([^/]+)\/status\/\d+/);
+    if (am && am[1].toLowerCase() !== 'i') return am[1].toLowerCase();
+
     const links = article.querySelectorAll('a[href*="/status/"]');
     for (const a of links) {
-      const m = a.getAttribute('href')?.match(/^\/([^/]+)\/status\/\d+/);
-      if (m) return m[1].toLowerCase();
+      const href = a.getAttribute('href') || '';
+      if (/\/(video|photo)\/\d+/i.test(href)) continue;
+      const m = href.match(/^\/([^/]+)\/status\/\d+/);
+      if (m && m[1].toLowerCase() !== 'i') return m[1].toLowerCase();
     }
+    for (const a of links) {
+      const m = a.getAttribute('href')?.match(/^\/([^/]+)\/status\/\d+/);
+      if (m && m[1].toLowerCase() !== 'i') return m[1].toLowerCase();
+    }
+    // Fallback for fullscreen video modal: profile link or @handle text
+    const profLinks = article.querySelectorAll('a[href^="/"]');
+    for (const a of profLinks) {
+      const m = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,20})$/);
+      if (m && !RESERVED_PATHS.has(m[1].toLowerCase())) {
+        return m[1].toLowerCase();
+      }
+    }
+    const handleMatch = (article.textContent || '').match(/@([A-Za-z0-9_]{1,20})/);
+    if (handleMatch) return handleMatch[1].toLowerCase();
     return 'unknown';
   }
 
@@ -658,11 +997,42 @@
 
   function articleHasMedia(article, tweetId) {
     if (tweetMediaCache.has(tweetId)) return true;
-    if (article.querySelector('img[src*="pbs.twimg.com/media/"]')) return true;
-    if (article.querySelector('video, div[data-testid="videoPlayer"], div[data-testid="tweetPhoto"]')) {
+    if (article.querySelector('img[src*="pbs.twimg.com/media/"], img[src*="video_thumb"]')) return true;
+    if (
+      article.querySelector(
+        'video, div[data-testid="videoPlayer"], div[data-testid="videoComponent"], div[data-testid="tweetPhoto"], a[href*="/photo/"], a[href*="/video/"]'
+      )
+    ) {
       return true;
     }
     return false;
+  }
+
+  function findTweetActionBar(article) {
+    // 1. Legacy X UI: locate action bar via data-testid buttons
+    const actionBtn = article.querySelector(
+      '[data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="like"], [data-testid="unlike"], [data-testid="bookmark"], [data-testid="removeBookmark"]'
+    );
+    if (actionBtn) {
+      const group = actionBtn.closest('div[role="group"]');
+      if (group && article.contains(group)) return group;
+    }
+
+    // 2. New X UI (no data-testid): filter role="group" elements outside video players
+    const groups = Array.from(article.querySelectorAll('div[role="group"]')).filter(
+      (g) => !g.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]') && !g.querySelector('video')
+    );
+    if (groups.length === 0) return null;
+
+    // Prefer the last group containing an analytics link or at least 3 action buttons (reply/repost/like/bookmark/share)
+    const actionGroups = groups.filter(
+      (g) => g.querySelector('a[href*="/analytics"]') || g.querySelectorAll('button').length >= 3
+    );
+    if (actionGroups.length > 0) {
+      return actionGroups[actionGroups.length - 1];
+    }
+
+    return groups[groups.length - 1];
   }
 
   // ============================================================
@@ -686,14 +1056,15 @@
   const HUD_REFRESH_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`;
 
   function scanDOMForTweets() {
-    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    // Support both legacy (article[data-testid="tweet"]) and new X UI (plain <article>)
+    const articles = document.querySelectorAll('article');
     for (const article of articles) {
       const tweetId = extractTweetIdFromArticle(article);
       if (!tweetId) continue;
 
       if (!articleHasMedia(article, tweetId)) continue;
 
-      const actionBar = article.querySelector('div[role="group"]:last-of-type');
+      const actionBar = findTweetActionBar(article);
       if (!actionBar) continue;
 
       let btn = actionBar.querySelector('.xvault-tweet-btn');
@@ -714,7 +1085,7 @@
           e.preventDefault();
           e.stopPropagation();
           const currentTweetId = btn.dataset.tweetId;
-          const currentArticle = btn.closest('article[data-testid="tweet"]') || article;
+          const currentArticle = btn.closest('article') || article;
           await handleSingleTweetDownload(currentArticle, currentTweetId, btn);
         });
 
@@ -754,26 +1125,458 @@
     `;
   }
 
+  function findFullscreenMediaRoot(el) {
+    let cur = el?.parentElement;
+    for (let i = 0; i < 28 && cur && cur !== document.body; i++) {
+      const videos = cur.querySelectorAll('video');
+      for (const v of videos) {
+        if (!v.closest('article') && (v.offsetWidth >= 120 || v.videoWidth > 0)) {
+          return cur;
+        }
+      }
+      const imgs = cur.querySelectorAll('img[src*="pbs.twimg.com/media/"], img[src*="video_thumb"]');
+      for (const img of imgs) {
+        if (!img.closest('article') && img.offsetWidth >= 140) {
+          return cur;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function findRecentStreamedVideoItem(preferredUsername = null) {
+    try {
+      if (typeof performance === 'undefined' || !performance.getEntriesByType) return null;
+      const entries = performance.getEntriesByType('resource');
+      const recentMediaIds = [];
+      const seenIds = new Set();
+      for (let i = entries.length - 1; i >= 0 && recentMediaIds.length < 10; i--) {
+        const name = entries[i]?.name || '';
+        if (!name.includes('video.twimg.com')) continue;
+        const m = name.match(/(?:amplify_video|ext_tw_video|tweet_video)\/(\d+)\//);
+        if (m && !seenIds.has(m[1])) {
+          seenIds.add(m[1]);
+          recentMediaIds.push(m[1]);
+        }
+      }
+      if (recentMediaIds.length === 0) return null;
+
+      // Build newest-first list of cached video items
+      const allCached = Array.from(tweetMediaCache.values()).reverse();
+
+      // 1. If we know the visible @username in the fullscreen slide, prefer a streamed video by that author
+      if (preferredUsername && preferredUsername !== 'unknown') {
+        for (const mid of recentMediaIds) {
+          for (const list of allCached) {
+            for (const it of list) {
+              if (
+                (it.mediaType === 'video' || it.mediaType === 'animated_gif') &&
+                it.username === preferredUsername &&
+                (String(it.mediaId) === mid || (it.url && it.url.includes(`/${mid}/`)))
+              ) {
+                return it;
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Otherwise match the most recently streamed mediaId across all cached videos
+      for (const mid of recentMediaIds) {
+        for (const list of allCached) {
+          for (const it of list) {
+            if (
+              (it.mediaType === 'video' || it.mediaType === 'animated_gif') &&
+              (String(it.mediaId) === mid || (it.url && it.url.includes(`/${mid}/`)))
+            ) {
+              return it;
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  function findCachedVideoByAuthor(modalRoot, username) {
+    if (!username || username === 'unknown') return null;
+    const allCached = Array.from(tweetMediaCache.values()).reverse();
+    const candidates = [];
+    for (const list of allCached) {
+      for (const it of list) {
+        if ((it.mediaType === 'video' || it.mediaType === 'animated_gif') && it.username === username) {
+          candidates.push(it);
+        }
+      }
+    }
+    if (candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0];
+
+    // If author has multiple cached videos, try matching caption words first
+    const modalText = (modalRoot?.innerText || '').toLowerCase();
+    for (const it of candidates) {
+      const words = String(it.tweetText || '')
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 5 && !w.startsWith('http'));
+      if (words.some((w) => modalText.includes(w))) {
+        return it;
+      }
+    }
+    return candidates[0];
+  }
+
+  function resolveFullscreenTweetId(modalRoot) {
+    if (!modalRoot) return null;
+
+    const modalUsername = extractUsernameFromArticle(modalRoot);
+
+    // 1. Direct poster / thumbnail ID match in tweetMediaCache
+    const cachedVideoItems = findCachedVideoByDOMPoster(modalRoot, null);
+    if (cachedVideoItems.length > 0 && cachedVideoItems[0].tweetId) {
+      if (modalUsername === 'unknown' || cachedVideoItems[0].username === modalUsername) {
+        return String(cachedVideoItems[0].tweetId);
+      }
+    }
+
+    // 2. Match live streamed video.twimg.com/<mediaId> from Resource Timing (critical for auto-advanced videos without poster!)
+    const streamedItem = findRecentStreamedVideoItem(modalUsername);
+    if (streamedItem?.tweetId) {
+      return String(streamedItem.tweetId);
+    }
+
+    // 3. Explicit /status/<id> links inside the modal DOM itself (NOT window.location fallback yet)
+    const modalLinks = modalRoot.querySelectorAll('a[href*="/status/"]');
+    for (const a of modalLinks) {
+      const m = (a.getAttribute('href') || '').match(/\/status\/(\d+)/);
+      if (m) return m[1];
+    }
+
+    // 4. Match visible @username in the fullscreen slide against recently captured GraphQL videos (e.g. recommended next user @xmagu37113)
+    if (modalUsername !== 'unknown') {
+      const byAuthor = findCachedVideoByAuthor(modalRoot, modalUsername);
+      if (byAuthor?.tweetId) return String(byAuthor.tweetId);
+    }
+
+    // 5. Browser URL /<user>/status/<id> ONLY if URL author matches visible modal author (prevents stale ID after auto-advance!)
+    const pathMatch = window.location.pathname.match(/^\/([^/]+)\/status\/(\d+)/);
+    if (pathMatch) {
+      const urlUser = pathMatch[1].toLowerCase();
+      const urlId = pathMatch[2];
+      if (modalUsername === 'unknown' || urlUser === 'i' || urlUser === modalUsername) {
+        return urlId;
+      }
+    }
+
+    // 6. Match modal poster or caption text against underlying <article> elements on the page
+    const modalPoster = modalRoot.querySelector('video[poster]')?.poster || '';
+    const posterId = modalPoster.match(/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\/(\d+)/)?.[1];
+    const articles = document.querySelectorAll('article');
+    if (posterId) {
+      for (const art of articles) {
+        if ((art.innerHTML || '').includes(posterId)) {
+          const artTweetId = extractTweetIdFromArticle(art);
+          if (artTweetId) return artTweetId;
+        }
+      }
+    }
+
+    const modalText = (modalRoot.innerText || '').trim();
+    if (modalText.length >= 16) {
+      const lines = modalText
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length >= 18 && !l.startsWith('@'));
+      for (const snippet of lines.slice(0, 3)) {
+        const probe = snippet.slice(0, 32);
+        for (const art of articles) {
+          if ((art.innerText || '').includes(probe)) {
+            const artTweetId = extractTweetIdFromArticle(art);
+            if (artTweetId) return artTweetId;
+          }
+        }
+      }
+    }
+
+    return cachedVideoItems[0]?.tweetId ? String(cachedVideoItems[0].tweetId) : null;
+  }
+
+  function isFullscreenTweetActionBar(group) {
+    if (!group || group.closest('article, nav, header, #xvault-bulk-hud')) return false;
+    if (group.querySelector('video, [role="slider"], input[type="range"]')) return false;
+
+    if (
+      group.querySelector(
+        '[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-testid="bookmark"], a[href*="/analytics"]'
+      )
+    ) {
+      return true;
+    }
+
+    const buttons = Array.from(group.querySelectorAll('button')).filter(
+      (b) => !b.classList.contains('xvault-tweet-btn')
+    );
+    if (buttons.length < 4 || buttons.length > 7) return false;
+
+    // Exclude video transport control bars (which contain timecodes like -00:04 or playback speed like 1x)
+    const fullTxt = (group.textContent || '').trim();
+    if (/-?\d+:\d{2}/.test(fullTxt)) return false;
+    for (const b of buttons) {
+      const txt = (b.textContent || '').trim();
+      if (/^-?\d+:\d{2}$/.test(txt) || /^\d+(\.\d+)?x$/i.test(txt)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function findFullscreenActionBars() {
+    const results = [];
+    const seenBars = new Set();
+
+    // 1. Standard role="group" bars outside <article>
+    document.querySelectorAll('div[role="group"]').forEach((group) => {
+      if (!isFullscreenTweetActionBar(group)) return;
+      const modalRoot = findFullscreenMediaRoot(group);
+      if (modalRoot) {
+        seenBars.add(group);
+        results.push({ actionBar: group, modalRoot });
+      }
+    });
+
+    // 2. Fallback for X's Immersive Video Carousel slides where the 5-button row (Reply/Repost/Like/Bookmark/Share) has NO role="group"
+    const fullscreenVideos = Array.from(document.querySelectorAll('video')).filter(
+      (v) => !v.closest('article') && (v.offsetWidth >= 150 || v.videoWidth > 0)
+    );
+    for (const video of fullscreenVideos) {
+      let cur = video.parentElement;
+      let matchedBar = null;
+      let matchedRoot = null;
+
+      for (let i = 0; i < 24 && cur && cur !== document.body; i++) {
+        // Do not climb into a feed container that holds timeline <article> tweets alongside an inline player
+        if (cur.querySelector('article')) break;
+
+        const existingBtn = cur.querySelector('.xvault-tweet-btn.is-fullscreen');
+        if (existingBtn?.parentElement) {
+          matchedBar = existingBtn.parentElement;
+          matchedRoot = cur;
+          break;
+        }
+
+        const candidateDivs = cur.querySelectorAll('div');
+        for (const div of candidateDivs) {
+          if (seenBars.has(div) || div.closest('article')) continue;
+          if (!isFullscreenTweetActionBar(div)) continue;
+          // Pick the innermost matching horizontal flex bar (not an outer wrapper around it)
+          const hasInnerMatch = Array.from(div.querySelectorAll('div')).some((child) =>
+            isFullscreenTweetActionBar(child)
+          );
+          if (hasInnerMatch) continue;
+
+          const st = window.getComputedStyle(div);
+          if (!st.display.includes('flex') || st.flexDirection === 'column') continue;
+          if (div.offsetWidth < 160 || div.offsetHeight > 90) continue;
+
+          matchedBar = div;
+          matchedRoot = cur;
+          break;
+        }
+        if (matchedBar) break;
+        cur = cur.parentElement;
+      }
+
+      if (matchedBar && matchedRoot && !seenBars.has(matchedBar)) {
+        seenBars.add(matchedBar);
+        results.push({ actionBar: matchedBar, modalRoot: matchedRoot });
+      }
+    }
+
+    return results;
+  }
+
+  function scanDOMForFullscreenMedia() {
+    const targets = findFullscreenActionBars();
+    for (const { actionBar, modalRoot } of targets) {
+      const tweetId = resolveFullscreenTweetId(modalRoot) || '';
+
+      let btn = actionBar.querySelector('.xvault-tweet-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'xvault-tweet-btn is-fullscreen';
+        btn.dataset.tweetId = tweetId;
+        btn.title = 'XVault ile indir';
+
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('mousedown', (e) => e.stopPropagation());
+        btn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const currentRoot = findFullscreenMediaRoot(actionBar) || modalRoot;
+          let currentTweetId = resolveFullscreenTweetId(currentRoot) || btn.dataset.tweetId;
+          if (currentTweetId) {
+            btn.dataset.tweetId = currentTweetId;
+          }
+          await handleSingleTweetDownload(currentRoot, currentTweetId, btn);
+        });
+
+        actionBar.appendChild(btn);
+      } else if (btn.dataset.tweetId !== tweetId) {
+        btn.dataset.tweetId = tweetId;
+        btn.dataset.renderSig = '';
+      }
+
+      renderTweetButtonState(btn, tweetId);
+    }
+  }
   function updateAllTweetButtonsState() {
     document.querySelectorAll('.xvault-tweet-btn').forEach((btn) => {
       const tweetId = btn.dataset.tweetId;
       if (tweetId) renderTweetButtonState(btn, tweetId);
     });
+    document.querySelectorAll('.xvault-profile-media-btn').forEach((btn) => {
+      renderProfileMediaButtonState(btn);
+    });
+  }
+
+  function lookupCachedTweetMedia(tweetId) {
+    const idStr = String(tweetId || '');
+    if (!idStr) return [];
+    const direct = tweetMediaCache.get(idStr);
+    if (direct && direct.length > 0) return direct;
+    const bySource = sourceTweetMediaCache.get(idStr);
+    if (bySource && bySource.length > 0) {
+      return bySource.map((it) => ({
+        ...it,
+        tweetId: idStr,
+        mediaKey: `${idStr}_${it.mediaId}`
+      }));
+    }
+    return [];
+  }
+
+  function findCachedVideoByDOMPoster(article, tweetId) {
+    const posterUrls = [];
+    article.querySelectorAll('video[poster]').forEach((v) => {
+      if (v.poster) posterUrls.push(v.poster);
+    });
+    article.querySelectorAll('img[src*="video_thumb"]').forEach((img) => {
+      if (img.src) posterUrls.push(img.src);
+    });
+    if (posterUrls.length === 0) return [];
+
+    const mediaIds = new Set();
+    const thumbBases = new Set();
+    for (const raw of posterUrls) {
+      const idMatch = raw.match(/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\/(\d+)/);
+      if (idMatch) mediaIds.add(idMatch[1]);
+      try {
+        const u = new URL(raw);
+        const seg = u.pathname.split('/').pop() || '';
+        const base = seg.replace(/\.[a-z0-9]{2,5}$/i, '');
+        if (base) thumbBases.add(base);
+      } catch {
+        // ignore
+      }
+    }
+    if (mediaIds.size === 0 && thumbBases.size === 0) return [];
+
+    const matched = [];
+    for (const list of tweetMediaCache.values()) {
+      for (const item of list) {
+        if (item.mediaType !== 'video' && item.mediaType !== 'animated_gif') continue;
+        const thumb = item.thumbnailUrl || '';
+        const idHit = item.mediaId && mediaIds.has(String(item.mediaId));
+        let baseHit = false;
+        if (!idHit && thumb) {
+          for (const b of thumbBases) {
+            if (thumb.includes(b)) {
+              baseHit = true;
+              break;
+            }
+          }
+        }
+        if (idHit || baseHit) {
+          matched.push({
+            ...item,
+            tweetId: String(tweetId || item.tweetId),
+            mediaKey: `${tweetId || item.tweetId}_${item.mediaId}`
+          });
+        }
+      }
+      if (matched.length > 0) break;
+    }
+    return matched;
   }
 
   async function handleSingleTweetDownload(article, tweetId, btn) {
-    let items = tweetMediaCache.get(String(tweetId)) || [];
-    if (items.length === 0) {
+    const hasVideoInDOM = Boolean(
+      article?.querySelector(
+        'video, div[data-testid="videoPlayer"], div[data-testid="videoComponent"], img[src*="video_thumb"], a[href*="/video/"]'
+      )
+    );
+
+    let items = tweetId ? lookupCachedTweetMedia(tweetId) : [];
+    if (items.length === 0 && article) {
+      items = findCachedVideoByDOMPoster(article, tweetId);
+    }
+    // Fullscreen auto-advanced video fallback: match live streamed video.twimg.com/<mediaId> or visible @author
+    if (items.length === 0 && hasVideoInDOM && article && !article.matches?.('article')) {
+      const modalUser = extractUsernameFromArticle(article);
+      const streamed = findRecentStreamedVideoItem(modalUser);
+      if (streamed) {
+        tweetId = tweetId || streamed.tweetId;
+        items = [streamed];
+      } else if (modalUser !== 'unknown') {
+        const byAuthor = findCachedVideoByAuthor(article, modalUser);
+        if (byAuthor) {
+          tweetId = tweetId || byAuthor.tweetId;
+          items = [byAuthor];
+        }
+      }
+    }
+
+    // If passive cache missed (e.g. scrolled timeline fragment or pre-opened page), resolve via GraphQL on-demand
+    if (items.length === 0 && tweetId) {
+      btn.classList.add('is-loading');
+      btn.dataset.renderSig = 'loading';
+      btn.innerHTML = `<span class="xvault-tweet-btn-icon">${SPINNER_SVG}</span>`;
+
+      const resolved = await requestTweetMediaFromInterceptor(tweetId);
+      if (resolved.length > 0) {
+        items = resolved.map((it) => ({
+          ...it,
+          tweetId: String(tweetId),
+          mediaKey: `${tweetId}_${it.mediaId}`
+        }));
+        cacheTweetMedia(String(tweetId), items);
+      } else {
+        items = lookupCachedTweetMedia(tweetId);
+        if (items.length === 0 && article) {
+          items = findCachedVideoByDOMPoster(article, tweetId);
+        }
+      }
+    }
+
+    // Only fall back to DOM <img> scraping when the tweet is NOT a video (prevents downloading a poster .jpg instead of .mp4)
+    if (items.length === 0 && article && !hasVideoInDOM) {
       items = extractMediaFromDOMFallback(article, tweetId);
     }
 
     if (items.length === 0) {
+      btn.classList.remove('is-loading');
+      btn.dataset.renderSig = '';
+      renderTweetButtonState(btn, tweetId);
       sendMsg('LOG_DIAG_EVENT', {
         level: 'warn',
         source: 'CONTENT',
         code: 'MEDIA_NOT_READY',
         message: `Single tweet media not ready for tweet ${tweetId}`,
-        details: { tweetId, pathname: window.location.pathname }
+        details: { tweetId, pathname: window.location.pathname, hasVideoInDOM }
       });
       showToast(getHudDict().toastMediaNotReady, 'warn');
       return;
@@ -786,22 +1589,26 @@
     const shouldTagCollection = ctx && (ctx.kind === 'bookmarks' || ctx.kind === 'likes' || ctx.kind === 'own_posts');
 
     const pageLang = getXPageLanguage();
-    items = items.map((it) => ({
-      ...it,
-      pageLang,
-      username:
+    items = items.map((it) => {
+      const resolvedUser =
         it.username && it.username !== 'unknown'
           ? it.username
           : fallbackUser !== 'unknown'
           ? fallbackUser
-          : profileUser || 'unknown',
-      ...(shouldTagCollection
-        ? {
-            collectionType: ctx.kind,
-            collectionOwner: ctx.collectionOwner || getLoggedInUsername() || 'account'
-          }
-        : {})
-    }));
+          : profileUser || 'unknown';
+      return {
+        ...it,
+        pageLang,
+        username: resolvedUser,
+        taskKey: ctx?.taskKey || `profile:${String(resolvedUser).toLowerCase()}`,
+        ...(shouldTagCollection
+          ? {
+              collectionType: ctx.kind,
+              collectionOwner: ctx.collectionOwner || getLoggedInUsername() || 'account'
+            }
+          : {})
+      };
+    });
 
     btn.classList.add('is-loading');
     btn.dataset.renderSig = 'loading';
@@ -818,9 +1625,15 @@
 
     const L = getHudDict();
     if (res?.ok) {
-      const { added = 0, skipped = 0 } = res.data || {};
+      const { added = 0, skipped = 0, isPaused = false, pausedForFolderIssue = false } = res.data || {};
       if (added > 0) {
-        showToast(`${added} ${L.toastAddedQueue}`, 'success');
+        if (pausedForFolderIssue) {
+          showToast(L.toastFolderPermPaused, 'warn', 'dl-folder-issue');
+        } else if (isPaused) {
+          showToast(L.toastAddedWhilePaused, 'warn', 'dl-paused');
+        } else {
+          showToast(`${added} ${L.toastAddedQueue}`, 'success');
+        }
       } else if (skipped > 0) {
         showToast(L.toastAlreadyDone, 'info');
       }
@@ -841,6 +1654,143 @@
   // ============================================================
   // PROFILE "TOPLU İNDİR" BUTTON INJECTION
   // ============================================================
+  function findStickyHeaderBar() {
+    const root = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main');
+    if (!root) return null;
+
+    const tabList = root.querySelector('[role="tablist"]');
+    const tabListRect = tabList ? tabList.getBoundingClientRect() : null;
+    const tabListTop = tabListRect && tabListRect.height > 0 ? tabListRect.top : Infinity;
+
+    const isValidTopBarRow = (row, allowNonFlex = false) => {
+      if (!row || !root.contains(row)) return false;
+      if (row.closest('[role="tablist"], article, nav')) return false;
+      if (row.querySelector('[role="tablist"], article')) return false;
+      const style = window.getComputedStyle(row);
+      if (!allowNonFlex) {
+        const isRowFlex = (style.display === 'flex' || style.display === 'inline-flex') && style.flexDirection === 'row';
+        const isGrid = style.display === 'grid';
+        if (!isRowFlex && !isGrid) return false;
+      }
+      const rect = row.getBoundingClientRect();
+      if (rect.width < 240 || rect.height < 32 || rect.height > 86) return false;
+      // Use viewport coordinates (sticky top bars stay near top: 0 even when scrolled deep down!)
+      if (rect.top < -20 || rect.top > 130) return false;
+      if (Number.isFinite(tabListTop) && rect.bottom > tabListTop + 8) return false;
+      return true;
+    };
+
+    // 0. Direct structural match for tabbed sticky headers (e.g. https://x.com/i/history & /i/history/likes):
+    // The "[ <-   Geçmiş   (i) ]" top bar sits immediately above the "[ Yer İşaretleri | Beğeni ]" tablist!
+    if (tabList) {
+      let cur = tabList;
+      for (let i = 0; i < 4 && cur && cur !== root; i++) {
+        let prev = cur.previousElementSibling;
+        while (prev) {
+          if (isValidTopBarRow(prev, true)) {
+            return prev;
+          }
+          // Check one level inside prev if prev is a single-child sticky wrapper
+          if (
+            prev.children?.length === 1 &&
+            !prev.querySelector('[role="tablist"], article') &&
+            isValidTopBarRow(prev.firstElementChild, true)
+          ) {
+            return prev.firstElementChild;
+          }
+          prev = prev.previousElementSibling;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    // 1. Prefer visible top heading (explicitly skipping 1x1 screen-reader-only headings!)
+    const headings = root.querySelectorAll('h2[role="heading"], h2, h1');
+    for (const h of headings) {
+      if (h.closest('[role="tablist"], article')) continue;
+      const hStyle = window.getComputedStyle(h);
+      if (hStyle.position === 'absolute' || h.offsetWidth < 16 || h.offsetHeight < 12) continue;
+      let row = h.parentElement;
+      for (let i = 0; i < 6 && row && root.contains(row); i++) {
+        if (isValidTopBarRow(row, false)) return row;
+        row = row.parentElement;
+      }
+    }
+
+    // 2. Fallback for centered-title headers without visible <h2>:
+    // walk up from any top-bar interactive control (button, [role="button"], or link) near viewport top
+    const controls = root.querySelectorAll('button, [role="button"], a[href]');
+    for (const ctrl of controls) {
+      if (ctrl.id === 'xvault-profile-bulk-btn') continue;
+      if (ctrl.closest('[role="tablist"], article')) continue;
+      const cRect = ctrl.getBoundingClientRect();
+      if (cRect.width < 18 || cRect.height < 18) continue;
+      if (cRect.top < -10 || cRect.top > 105) continue;
+      if (Number.isFinite(tabListTop) && cRect.top >= tabListTop - 4) continue;
+
+      let btnRow = ctrl.parentElement;
+      let bestRow = null;
+      for (let i = 0; i < 6 && btnRow && root.contains(btnRow); i++) {
+        if (isValidTopBarRow(btnRow, true) && btnRow.offsetWidth >= 260) {
+          bestRow = btnRow;
+        }
+        btnRow = btnRow.parentElement;
+      }
+      if (bestRow) return bestRow;
+    }
+
+    // 3. Guaranteed top-band geometry fallback (e.g. /i/history "<-  Geçmiş  (i)" above tabs, regardless of tag names/ARIA):
+    // Find the top-most full-width header band (height 32..76px, near viewport top 0..65px) above any tabs/articles.
+    const allDivs = root.querySelectorAll('div, header');
+    for (const el of allDivs) {
+      if (el.closest('[role="tablist"], article, nav')) continue;
+      if (el.querySelector('[role="tablist"], article')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 260 || r.height < 32 || r.height > 76) continue;
+      if (r.top < -12 || r.top > 65) continue;
+      if (Number.isFinite(tabListTop) && r.bottom > tabListTop + 8) continue;
+      // Prefer the deepest full-width bar in that 0..65px band so we get the actual inner row
+      let inner = el;
+      while (
+        inner.children?.length === 1 &&
+        inner.firstElementChild.getBoundingClientRect().width >= 260 &&
+        inner.firstElementChild.getBoundingClientRect().height >= 32
+      ) {
+        inner = inner.firstElementChild;
+      }
+      return inner;
+    }
+
+    return null;
+  }
+
+  function alignButtonWithProfileActionRow(btn, container) {
+    if (!btn || !container) return;
+    const sibBtn =
+      container.querySelector(
+        '[data-testid="editProfileButton"], [data-testid="placementTracking"] button, a[href="/settings/profile"]'
+      ) ||
+      Array.from(container.querySelectorAll('a[role="link"], a[href], button')).find(
+        (el) => el !== btn && !el.contains(btn) && el.offsetHeight >= 28 && el.offsetHeight <= 48
+      );
+    if (!sibBtn) return;
+
+    const sibRect = sibBtn.getBoundingClientRect();
+    if (sibRect.height >= 28 && sibRect.height <= 46) {
+      const h = Math.round(sibRect.height);
+      btn.style.height = `${h}px`;
+      btn.style.minHeight = `${h}px`;
+    }
+    // Reset marginTop first, measure live baseline delta, and align to exact pixel top
+    btn.style.marginTop = '0px';
+    btn.style.marginBottom = window.getComputedStyle(sibBtn).marginBottom || '12px';
+    const btnRect = btn.getBoundingClientRect();
+    const dy = Math.round(sibRect.top - btnRect.top);
+    if (Math.abs(dy) >= 1 && Math.abs(dy) <= 32) {
+      btn.style.marginTop = `${dy}px`;
+    }
+  }
+
   function ensureProfileBulkButton() {
     const ctx = getBulkContext();
     const existing = document.getElementById('xvault-profile-bulk-btn');
@@ -850,56 +1800,87 @@
       return;
     }
 
-    // If button exists for a different context kind (e.g. moved from profile -> bookmarks), recreate cleanly
+    // If button exists for a different context kind (e.g. moved from profile -> bookmarks -> likes), recreate cleanly
     if (existing && existing.dataset.contextKind !== ctx.kind) {
       existing.remove();
     } else if (existing && document.body.contains(existing)) {
-      existing.dataset.username = ctx.username;
-      return;
+      // Guard against X re-rendering and pushing button near tablist
+      if (existing.closest('[role="tablist"], article')) {
+        existing.remove();
+      } else {
+        existing.dataset.username = ctx.username;
+        existing.dataset.taskKey = ctx.taskKey || '';
+        if (existing.dataset.inActionRow === '1' && existing.parentElement) {
+          alignButtonWithProfileActionRow(existing, existing.parentElement);
+        }
+        return;
+      }
     }
 
     let targetContainer = null;
-    const isHistoryHeader = ctx.kind === 'bookmarks' || (ctx.kind === 'likes' && window.location.pathname.toLowerCase().startsWith('/i/history'));
+    const isHistoryHeader =
+      ctx.kind === 'bookmarks' ||
+      (ctx.kind === 'likes' && window.location.pathname.toLowerCase().startsWith('/i/history'));
+    let useCompactHeaderBar = isHistoryHeader;
 
     if (isHistoryHeader) {
-      const primaryCol = document.querySelector('[data-testid="primaryColumn"]');
-      const heading = primaryCol?.querySelector('h2[role="heading"]');
-      // Walk up to the horizontal sticky header bar ("Geçmiş" bar)
-      let row = heading?.parentElement;
-      for (let i = 0; i < 5 && row; i++) {
-        const style = window.getComputedStyle(row);
-        if (style.display === 'flex' && style.flexDirection === 'row' && row.offsetWidth > 260) {
-          targetContainer = row;
-          break;
-        }
-        row = row.parentElement;
-      }
-      if (!targetContainer) {
-        targetContainer = heading?.parentElement || null;
-      }
+      targetContainer = findStickyHeaderBar();
     } else {
-      targetContainer =
-        document.querySelector('[data-testid="placementTracking"]')?.parentElement ||
-        document.querySelector('[data-testid="editProfileButton"]')?.parentElement;
+      // Legacy / hybrid X UI profile action row (Edit Profile / Follow row)
+      const actionAnchor =
+        document.querySelector('[data-testid="placementTracking"]') ||
+        document.querySelector('[data-testid="editProfileButton"]') ||
+        document.querySelector('a[href="/settings/profile"]');
+      if (actionAnchor) {
+        // Walk up up to 3 levels to ensure we pick the horizontal flex row holding the profile action buttons
+        let cand = actionAnchor.parentElement;
+        for (let i = 0; i < 3 && cand; i++) {
+          const st = window.getComputedStyle(cand);
+          if (st.display === 'flex' && st.flexDirection === 'row') {
+            targetContainer = cand;
+            break;
+          }
+          cand = cand.parentElement;
+        }
+        if (!targetContainer) targetContainer = actionAnchor.parentElement;
+      }
+      // New X UI (no data-testid): dock cleanly in the top sticky profile header bar
+      if (!targetContainer) {
+        targetContainer = findStickyHeaderBar();
+        useCompactHeaderBar = true;
+      }
     }
 
     if (!targetContainer) return;
 
+    const L = getHudDict();
     const btn = document.createElement('button');
     btn.id = 'xvault-profile-bulk-btn';
     btn.type = 'button';
     btn.className = 'xvault-profile-btn';
     btn.dataset.username = ctx.username;
     btn.dataset.contextKind = ctx.kind;
-    btn.title = getHudDict().bulkBtnTip;
-    btn.innerHTML = `${DOWNLOAD_SVG}<span>${getHudDict().bulkBtn}</span>`;
-    if (isHistoryHeader) {
-      btn.style.margin = '0 10px 0 auto';
-      btn.style.height = '32px';
-      btn.style.minHeight = '32px';
-      btn.style.padding = '0 12px';
-      btn.style.fontSize = '13px';
+    btn.dataset.taskKey = ctx.taskKey || '';
+    btn.title = L.bulkBtnTip;
+    const initLabel = bulk.active
+      ? bulk.paused || queueStatus.isPaused
+        ? L.paused
+        : L.scanning
+      : queueStatus.remaining > 0
+      ? queueStatus.isPaused
+        ? L.paused
+        : L.downloading
+      : L.bulkBtn;
+    btn.innerHTML = `${DOWNLOAD_SVG}<span>${initLabel}</span>`;
+    if (useCompactHeaderBar) {
+      btn.style.margin = '0 6px 0 0';
+      btn.style.height = '30px';
+      btn.style.minHeight = '30px';
+      btn.style.padding = '0 11px';
+      btn.style.fontSize = '12.5px';
       btn.style.alignSelf = 'center';
+      btn.style.flexShrink = '0';
+      btn.style.whiteSpace = 'nowrap';
     }
     btn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -908,16 +1889,313 @@
     });
 
     if (isHistoryHeader) {
-      // Insert just before the right-most search icon if present, else append
-      const rightAction = targetContainer.lastElementChild;
-      if (rightAction && rightAction !== targetContainer.firstElementChild) {
-        targetContainer.insertBefore(btn, rightAction);
+      // On /i/history and /i/history/likes ("Geçmiş"), dock absolutely on the right side of the top bar
+      // just to the left of the trailing (i) / Search icon so centered "Geçmiş" never shifts and tabs below are untouched!
+      if (window.getComputedStyle(targetContainer).position === 'static') {
+        targetContainer.style.position = 'relative';
+      }
+      const barRect = targetContainer.getBoundingClientRect();
+      let rightOffsetPx = 12;
+      const rightControls = targetContainer.querySelectorAll('button, [role="button"], a[href], svg');
+      for (const rc of rightControls) {
+        const r = rc.getBoundingClientRect();
+        if (r.width >= 14 && r.width <= 56 && r.left > barRect.left + barRect.width * 0.65) {
+          rightOffsetPx = Math.max(rightOffsetPx, Math.round(barRect.right - r.left) + 10);
+        }
+      }
+      btn.style.position = 'absolute';
+      btn.style.right = `${rightOffsetPx}px`;
+      btn.style.top = '50%';
+      btn.style.transform = 'translateY(-50%)';
+      btn.style.margin = '0';
+      btn.style.zIndex = '5';
+      targetContainer.appendChild(btn);
+    } else if (useCompactHeaderBar) {
+      const children = Array.from(targetContainer.children);
+      const lastChild = children[children.length - 1];
+      const lastHasOnlyButtons =
+        lastChild &&
+        children.length >= 2 &&
+        (lastChild.tagName === 'DIV' || lastChild.tagName === 'SPAN') &&
+        Boolean(lastChild.querySelector('button')) &&
+        !lastChild.querySelector('h1, h2, [role="heading"]') &&
+        (lastChild.textContent || '').trim().length <= 4;
+
+      if (lastHasOnlyButtons) {
+        lastChild.style.display = 'flex';
+        lastChild.style.flexDirection = 'row';
+        lastChild.style.alignItems = 'center';
+        lastChild.style.justifyContent = 'flex-end';
+        lastChild.style.gap = '4px';
+        lastChild.insertBefore(btn, lastChild.firstChild);
       } else {
-        targetContainer.appendChild(btn);
+        btn.style.margin = '0 8px 0 auto';
+        let anchor = null;
+        for (let i = children.length - 1; i >= 1; i--) {
+          const el = children[i];
+          const isSmallTrailingBtn =
+            (el.tagName === 'BUTTON' || (el.querySelector('button') && !el.querySelector('h1, h2, [role="heading"]'))) &&
+            el.offsetWidth > 0 &&
+            el.offsetWidth <= 64;
+          if (isSmallTrailingBtn) {
+            anchor = el;
+          } else {
+            break;
+          }
+        }
+        if (anchor) {
+          targetContainer.insertBefore(btn, anchor);
+        } else {
+          targetContainer.appendChild(btn);
+        }
       }
     } else {
+      btn.dataset.inActionRow = '1';
       targetContainer.insertBefore(btn, targetContainer.firstChild);
+      alignButtonWithProfileActionRow(btn, targetContainer);
     }
+  }
+
+  // ============================================================
+  // PROFILE AVATAR & COVER BANNER INDIVIDUAL DOWNLOAD BUTTONS
+  // ============================================================
+  function toOriginalAvatarUrl(rawUrl) {
+    if (!rawUrl) return rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      u.pathname = u.pathname.replace(/_(?:normal|bigger|mini|\d+x\d+|x\d+)(\.[a-z0-9]{2,5})$/i, '$1');
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function toOriginalBannerUrl(rawUrl) {
+    if (!rawUrl) return rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      if (/\/\d+x\d+$/.test(u.pathname)) {
+        u.pathname = u.pathname.replace(/\/\d+x\d+$/, '/1500x500');
+      } else if (u.pathname.includes('/profile_banners/')) {
+        u.pathname = `${u.pathname.replace(/\/+$/, '')}/1500x500`;
+      }
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function buildProfileAssetItem(kind, rawUrl, username) {
+    const cleanUser = (username || 'unknown').toLowerCase();
+    const isBanner = kind === 'banner';
+    const url = isBanner ? toOriginalBannerUrl(rawUrl) : toOriginalAvatarUrl(rawUrl);
+    let assetId = isBanner ? 'banner' : 'avatar';
+    try {
+      const parts = new URL(url).pathname.split('/').filter(Boolean);
+      if (isBanner && parts.length >= 3) {
+        assetId = parts[2]; // banner timestamp
+      } else if (!isBanner && parts.length >= 1) {
+        assetId = parts[parts.length - 1].replace(/\.[a-z0-9]{2,5}$/i, '') || 'avatar';
+      }
+    } catch {
+      // ignore
+    }
+    const mediaKey = `profile_${kind}_${cleanUser}_${assetId}`;
+    return {
+      mediaKey,
+      tweetId: isBanner ? 'banner' : 'avatar',
+      mediaId: assetId,
+      mediaIndex: 0,
+      username: cleanUser,
+      displayName: cleanUser,
+      mediaType: 'photo',
+      url,
+      thumbnailUrl: rawUrl,
+      tweetDate: null,
+      tweetText: isBanner ? 'profile_banner' : 'profile_avatar',
+      pageLang: getXPageLanguage()
+    };
+  }
+
+  function findProfileBannerTarget() {
+    const root = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main');
+    if (!root) return null;
+    const imgs = root.querySelectorAll('img[src*="pbs.twimg.com/profile_banners/"]');
+    for (const img of imgs) {
+      if (img.closest('article')) continue;
+      const host = img.closest('a[href$="/header_photo"]') || img.parentElement;
+      if (host && img.src) return { host, src: img.src };
+    }
+    return null;
+  }
+
+  function findProfileAvatarTarget() {
+    const root = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main');
+    if (!root) return null;
+
+    let img = null;
+    const photoLinks = root.querySelectorAll('a[href$="/photo"] img[src*="pbs.twimg.com/profile_images/"]');
+    for (const candidate of photoLinks) {
+      if (candidate.closest('article')) continue;
+      if (candidate.offsetWidth >= 60 || candidate.naturalWidth >= 100) {
+        img = candidate;
+        break;
+      }
+    }
+    if (!img) {
+      const allProfileImgs = root.querySelectorAll('img[src*="pbs.twimg.com/profile_images/"]');
+      for (const candidate of allProfileImgs) {
+        if (candidate.closest('article')) continue;
+        if (candidate.offsetWidth >= 70) {
+          img = candidate;
+          break;
+        }
+      }
+    }
+    if (!img || !img.src) return null;
+
+    // Prefer an avatar-sized wrapper without overflow:hidden so the circular button is never clipped
+    let host = img.closest('a[href$="/photo"]') || img.parentElement;
+    let cur = img.parentElement;
+    for (let i = 0; i < 5 && cur && root.contains(cur); i++) {
+      if (cur.offsetWidth > 195 || cur.offsetHeight > 195) break;
+      const st = window.getComputedStyle(cur);
+      if (st.overflow !== 'hidden' && st.overflowX !== 'hidden' && st.overflowY !== 'hidden') {
+        host = cur;
+      }
+      cur = cur.parentElement;
+    }
+    return { host, src: img.src };
+  }
+
+  function renderProfileMediaButtonState(btn) {
+    if (!btn || btn.classList.contains('is-loading')) return;
+    const kind = btn.dataset.assetKind;
+    const mediaKey = btn.dataset.mediaKey || '';
+    const isDone = Boolean(mediaKey && downloadedMediaKeys.has(mediaKey));
+    const L = getHudDict();
+    const title =
+      kind === 'banner'
+        ? isDone
+          ? L.dlBannerDoneTip
+          : L.dlBannerTip
+        : isDone
+        ? L.dlAvatarDoneTip
+        : L.dlAvatarTip;
+
+    const sig = `${isDone ? '1' : '0'}_${title}`;
+    if (btn.dataset.renderSig === sig) return;
+    btn.dataset.renderSig = sig;
+
+    btn.classList.toggle('is-downloaded', isDone);
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+    btn.innerHTML = isDone ? CHECK_SVG : DOWNLOAD_SVG;
+  }
+
+  async function handleProfileAssetDownload(btn) {
+    const kind = btn.dataset.assetKind;
+    const rawUrl = btn.dataset.rawUrl;
+    const username = btn.dataset.username;
+    if (!kind || !rawUrl || !username) return;
+
+    const item = buildProfileAssetItem(kind, rawUrl, username);
+    const isAlreadyDone = downloadedMediaKeys.has(item.mediaKey);
+
+    btn.classList.add('is-loading');
+    btn.dataset.renderSig = 'loading';
+    btn.innerHTML = SPINNER_SVG;
+
+    const res = await sendMsg('ENQUEUE_MEDIA', {
+      items: [item],
+      forceRedownload: isAlreadyDone
+    });
+
+    btn.classList.remove('is-loading');
+    btn.dataset.renderSig = '';
+
+    const L = getHudDict();
+    if (res?.ok) {
+      const { added = 0, skipped = 0, isPaused = false, pausedForFolderIssue = false } = res.data || {};
+      if (added > 0) {
+        if (pausedForFolderIssue) {
+          showToast(L.toastFolderPermPaused, 'warn', 'dl-folder-issue');
+        } else if (isPaused) {
+          showToast(L.toastAddedWhilePaused, 'warn', 'dl-paused');
+        } else {
+          showToast(`${added} ${L.toastAddedQueue}`, 'success');
+        }
+      } else if (skipped > 0) {
+        showToast(L.toastAlreadyDone, 'info');
+      }
+    } else {
+      showToast(L.toastEnqueueErr, 'error');
+    }
+
+    renderProfileMediaButtonState(btn);
+  }
+
+  function mountProfileMediaButton(id, kind, target, username) {
+    const existing = document.getElementById(id);
+    if (!target || !target.host || !target.src) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const item = buildProfileAssetItem(kind, target.src, username);
+    let btn = existing;
+
+    if (btn && btn.parentElement !== target.host) {
+      btn.remove();
+      btn = null;
+    }
+
+    if (!btn) {
+      if (window.getComputedStyle(target.host).position === 'static') {
+        target.host.style.position = 'relative';
+      }
+      btn = document.createElement('button');
+      btn.id = id;
+      btn.type = 'button';
+      btn.className = `xvault-profile-media-btn ${kind === 'banner' ? 'is-banner' : 'is-avatar'}`;
+      btn.dataset.assetKind = kind;
+
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      btn.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        await handleProfileAssetDownload(btn);
+      });
+
+      target.host.appendChild(btn);
+    }
+
+    if (btn.dataset.rawUrl !== target.src || btn.dataset.username !== username) {
+      btn.dataset.rawUrl = target.src;
+      btn.dataset.username = username;
+      btn.dataset.mediaKey = item.mediaKey;
+      btn.dataset.renderSig = '';
+    }
+
+    renderProfileMediaButtonState(btn);
+  }
+
+  function ensureProfileMediaButtons() {
+    const ctx = getBulkContext();
+    const isProfilePage = Boolean(ctx && (ctx.kind === 'profile' || ctx.kind === 'own_posts'));
+    if (!isProfilePage) {
+      document.getElementById('xvault-banner-dl-btn')?.remove();
+      document.getElementById('xvault-avatar-dl-btn')?.remove();
+      return;
+    }
+
+    mountProfileMediaButton('xvault-banner-dl-btn', 'banner', findProfileBannerTarget(), ctx.username);
+    mountProfileMediaButton('xvault-avatar-dl-btn', 'avatar', findProfileAvatarTarget(), ctx.username);
   }
 
   // ============================================================
@@ -925,8 +2203,11 @@
   // ============================================================
   function getHudStatusMeta() {
     const L = getHudDict();
-    if (bulk.active && bulk.paused) {
+    if (bulk.active && queueStatus.isPaused) {
       return { phase: 'paused', dotClass: 'is-paused', label: L.paused, icon: HUD_PAUSE_SVG };
+    }
+    if (bulk.active && bulk.paused) {
+      return { phase: 'paused', dotClass: 'is-paused', label: L.scanPaused, icon: HUD_PAUSE_SVG };
     }
     if (bulk.active) {
       return { phase: 'scanning', dotClass: 'is-scanning is-sonar', label: L.scanning, icon: HUD_LOADER_SVG };
@@ -941,6 +2222,113 @@
       return { phase: 'completed', dotClass: 'is-completed', label: L.completed, icon: HUD_CHECK_CIRCLE_SVG };
     }
     return { phase: 'idle', dotClass: '', label: '', icon: '' };
+  }
+
+  function hideBulkHudCompletely() {
+    if (hudTransitionTimer) {
+      clearTimeout(hudTransitionTimer);
+      hudTransitionTimer = null;
+    }
+    hudEl?.classList.remove('is-open');
+    edgeTabEl?.classList.remove('is-visible');
+  }
+
+  function showQueueCancelConfirmModal({ scanActive = false, remainingCount = 0 } = {}) {
+    document.getElementById('xvault-nav-guard')?.remove();
+    const L = getHudDict();
+    const numRemaining = Math.max(0, Number(remainingCount) || 0);
+    const countLabel = formatCompactCount(Math.max(1, numRemaining));
+    const hasScanAndQueue = Boolean(scanActive && numRemaining > 0);
+    const hasScanOnly = Boolean(scanActive && numRemaining === 0);
+
+    let bodyText = '';
+    if (hasScanAndQueue) {
+      bodyText = (L.cancelScanAndQueueBody || '').replace('{n}', countLabel);
+    } else if (hasScanOnly) {
+      bodyText = L.cancelScanOnlyBody || L.cancelModalTitle;
+    } else {
+      bodyText = (L.cancelModalBody || '').replace('{n}', countLabel);
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'xvault-nav-guard';
+    if (isHudLightTheme()) overlay.classList.add('is-light');
+    overlay.innerHTML = `
+      <div class="xvault-guard-card" role="dialog" aria-modal="true">
+        <div class="xvault-guard-title">${escapeHtml(L.cancelModalTitle)}</div>
+        <div class="xvault-guard-body">${escapeHtml(bodyText)}</div>
+        <div class="xvault-guard-actions ${hasScanAndQueue ? 'is-stacked' : ''}">
+          ${
+            hasScanAndQueue
+              ? `<button type="button" class="xvault-btn xvault-btn-primary" id="xvault-cancel-finish-scan"><span class="xvault-icon-resume">${DOWNLOAD_SVG}</span><span>${escapeHtml((L.stopScanKeepDlBtn || '').replace('{n}', countLabel))}</span></button>`
+              : ''
+          }
+          ${
+            hasScanOnly
+              ? `<button type="button" class="xvault-btn xvault-btn-primary" id="xvault-cancel-finish-only">${HUD_CHECK_CIRCLE_SVG}<span>${escapeHtml(L.finishScanOnlyDoneBtn || L.completed)}</span></button>`
+              : `<button type="button" class="xvault-btn xvault-btn-danger" id="xvault-cancel-confirm">${HUD_CLOSE_SVG}<span>${escapeHtml(hasScanAndQueue ? L.cancelAllTaskBtn : L.confirmCancelBtn)}</span></button>`
+          }
+          <button type="button" class="xvault-btn xvault-btn-secondary" id="xvault-cancel-keep">${escapeHtml(L.keepQueue)}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    overlay.querySelector('#xvault-cancel-keep')?.addEventListener('click', () => {
+      overlay.remove();
+    });
+    overlay.querySelector('#xvault-cancel-finish-only')?.addEventListener('click', async () => {
+      overlay.remove();
+      stopBulkScan(L.toastDoneDefault);
+      await sendMsg('STOP_SCAN_AND_RESUME');
+    });
+    overlay.querySelector('#xvault-cancel-finish-scan')?.addEventListener('click', async () => {
+      overlay.remove();
+      stopBulkScan(L.toastScanFinishedDownloading);
+      await sendMsg('STOP_SCAN_AND_RESUME');
+    });
+    overlay.querySelector('#xvault-cancel-confirm')?.addEventListener('click', async () => {
+      overlay.remove();
+      const hasOtherTasks = (queueStatus.otherRemaining || 0) > 0 && Boolean(bulk.taskKey);
+      const res = hasOtherTasks
+        ? await sendMsg('CANCEL_TASK_QUEUE', { taskKey: bulk.taskKey })
+        : await sendMsg('CANCEL_ACTIVE_QUEUE');
+      if (res?.ok) {
+        if (bulk.active || bulk.scrollTimer) {
+          window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_STOP' }, '*');
+          if (bulk.scrollTimer) {
+            clearInterval(bulk.scrollTimer);
+            bulk.scrollTimer = null;
+          }
+          bulk.active = false;
+          bulk.paused = false;
+          bulk.stopping = false;
+          bulk.activeMethod = null;
+        }
+        queueStatus.remaining = 0;
+        queueStatus.downloading = 0;
+        queueStatus.isPaused = false;
+        queueStatus.total = queueStatus.completed + (queueStatus.failed || 0);
+        if (queueStatus.total === 0) {
+          bulk.finishedSession = false;
+          bulk.scannedCount = 0;
+          bulk.queuedCount = 0;
+          bulk.skippedCount = 0;
+          bulk.localSkippedCount = 0;
+        } else {
+          bulk.queuedCount = queueStatus.total;
+          bulk.scannedCount = Math.max(bulk.queuedCount + bulk.skippedCount, bulk.queuedCount);
+          if (queueStatus.completed > 0) bulk.finishedSession = true;
+        }
+        renderBulkHud();
+        updateHudCounters();
+        updateHudStatusUI();
+        showToast(L.toastQueueCanceled, 'info', 'bulk-status');
+      }
+    });
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
   }
 
   function renderHudActionButtons() {
@@ -966,48 +2354,69 @@
       });
     };
 
-    if (bulk.active) {
-      // Scanning (and possibly downloading in parallel)
+    if (bulk.active || queueStatus.remaining > 0) {
+      // Unified single control row during both Scanning and Downloading: [ Duraklat / Devam Et ] + [ İptal ]
+      const isPaused = Boolean(queueStatus.isPaused || (bulk.active && bulk.paused));
+      const toggleTip = bulk.active
+        ? isPaused
+          ? L.tipResumeScan
+          : L.tipPauseScan
+        : isPaused
+        ? L.tipResumeDl
+        : L.tipPauseDl;
+      const cancelTip = isPaused ? L.tipCancelQueue : L.tipCancelLocked;
+
       container.innerHTML = `
-        <button type="button" class="xvault-btn ${bulk.paused ? 'xvault-btn-primary' : 'xvault-btn-warn'}" id="xvault-bulk-toggle">
-          ${bulk.paused ? `${HUD_PLAY_SVG}<span>${L.resume}</span>` : `${HUD_PAUSE_SVG}<span>${L.pause}</span>`}
+        <button type="button" class="xvault-btn ${isPaused ? 'xvault-btn-primary' : 'xvault-btn-warn'}" id="xvault-busy-toggle" title="${escapeHtml(toggleTip)}">
+          ${isPaused ? `<span class="xvault-icon-resume">${DOWNLOAD_SVG}</span><span>${L.resume}</span>` : `${HUD_PAUSE_SVG}<span>${L.pause}</span>`}
         </button>
-        <button type="button" class="xvault-btn xvault-btn-danger" id="xvault-bulk-stop">${HUD_STOP_SVG}<span>${L.stop}</span></button>
-      `;
-      container.querySelector('#xvault-bulk-toggle')?.addEventListener('click', () => {
-        if (bulk.paused) resumeBulkScan();
-        else pauseBulkScan();
-      });
-      container.querySelector('#xvault-bulk-stop')?.addEventListener('click', () => {
-        stopBulkScan(L.stop);
-      });
-    } else if (queueStatus.remaining > 0) {
-      // Scan finished, background queue is still downloading/paused
-      container.innerHTML = `
-        <button type="button" class="xvault-btn ${queueStatus.isPaused ? 'xvault-btn-primary' : 'xvault-btn-warn'}" id="xvault-queue-toggle">
-          ${queueStatus.isPaused ? `${HUD_PLAY_SVG}<span>${L.resumeDl}</span>` : `${HUD_PAUSE_SVG}<span>${L.pauseDl}</span>`}
+        <button type="button" class="xvault-btn xvault-btn-danger ${isPaused ? '' : 'is-locked'}" id="xvault-queue-cancel" aria-disabled="${isPaused ? 'false' : 'true'}" title="${escapeHtml(cancelTip)}">
+          ${HUD_CLOSE_SVG}<span>${L.cancel}</span>
         </button>
-        ${topBtnHtml}
+        ${!bulk.active ? topBtnHtml : ''}
       `;
-      container.querySelector('#xvault-queue-toggle')?.addEventListener('click', () => {
-        sendMsg(queueStatus.isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
+
+      container.querySelector('#xvault-busy-toggle')?.addEventListener('click', async () => {
+        const currentlyPaused = Boolean(queueStatus.isPaused || (bulk.active && bulk.paused));
+        if (bulk.active) {
+          if (currentlyPaused) await resumeBulkScan();
+          else await pauseBulkScan();
+        } else {
+          const res = await sendMsg(currentlyPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
+          if (res?.ok && res.data?.tabQueue) {
+            applyTabQueueUpdate(res.data.tabQueue);
+          }
+        }
       });
-      bindTopBtn();
+
+      container.querySelector('#xvault-queue-cancel')?.addEventListener('click', () => {
+        const currentlyPaused = Boolean(queueStatus.isPaused || (bulk.active && bulk.paused));
+        if (!currentlyPaused) {
+          showToast(L.toastPauseFirstToCancel, 'warn', 'cancel-hint');
+          return;
+        }
+        showQueueCancelConfirmModal({
+          scanActive: Boolean(bulk.active),
+          remainingCount: queueStatus.remaining
+        });
+      });
+
+      if (!bulk.active) bindTopBtn();
     } else if (bulk.finishedSession) {
-      // Both scan and downloads are completely done
+      // Stage 3: Both scan and downloads are completely done
       container.innerHTML = `
-        <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start">${HUD_REFRESH_SVG}<span>${L.rescan}</span></button>
+        <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start" title="${escapeHtml(L.tipRescan)}">${HUD_REFRESH_SVG}<span>${L.rescan}</span></button>
         ${topBtnHtml}
       `;
-      container.querySelector('#xvault-bulk-start')?.addEventListener('click', startBulkScan);
+      container.querySelector('#xvault-bulk-start')?.addEventListener('click', () => startBulkScan());
       bindTopBtn();
     } else {
-      // Fresh idle state
+      // Stage 0: Fresh idle state
       container.innerHTML = `
-        <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start">${HUD_PLAY_SVG}<span>${L.start}</span></button>
+        <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-bulk-start" title="${escapeHtml(L.tipStartScan)}">${HUD_PLAY_SVG}<span>${L.start}</span></button>
         ${topBtnHtml}
       `;
-      container.querySelector('#xvault-bulk-start')?.addEventListener('click', startBulkScan);
+      container.querySelector('#xvault-bulk-start')?.addEventListener('click', () => startBulkScan());
       bindTopBtn();
     }
   }
@@ -1076,14 +2485,18 @@
       renderHudActionButtons();
     }
 
-    // Sync profile header button label with active state
+    // Sync profile header button label with active state (scoped strictly to current page task)
     const headerBtn = document.getElementById('xvault-profile-bulk-btn');
     if (headerBtn) {
       const lbl = headerBtn.querySelector('span');
       if (lbl) {
-        if (bulk.active) lbl.textContent = bulk.paused ? L.paused : L.scanning;
-        else if (queueStatus.remaining > 0) lbl.textContent = queueStatus.isPaused ? L.paused : L.downloading;
-        else lbl.textContent = L.bulkBtn;
+        if (bulk.active) {
+          lbl.textContent = queueStatus.isPaused ? L.paused : bulk.paused ? L.scanPaused : L.scanning;
+        } else if (queueStatus.remaining > 0) {
+          lbl.textContent = queueStatus.isPaused ? L.paused : L.downloading;
+        } else {
+          lbl.textContent = L.bulkBtn;
+        }
       }
     }
 
@@ -1123,16 +2536,24 @@
       return;
     }
 
-    const nextKey = `${ctx.kind}:${ctx.username}`;
-    const prevKey = `${bulk.contextKind}:${bulk.username}`;
-    // Reset stale session counters when switching to a different target while idle
+    const nextKey = ctx.taskKey || `${ctx.kind}:${ctx.username}`;
+    const prevKey = bulk.taskKey || `${bulk.contextKind}:${bulk.username}`;
+    // Reset stale session counters & own queue view when switching to a different target while idle
     if (!bulk.active && bulk.username && prevKey !== nextKey) {
       bulk.finishedSession = false;
       bulk.scannedCount = 0;
       bulk.queuedCount = 0;
       bulk.skippedCount = 0;
+      bulk.localSkippedCount = 0;
+      queueStatus.taskKey = nextKey;
+      queueStatus.remaining = 0;
+      queueStatus.downloading = 0;
+      queueStatus.completed = 0;
+      queueStatus.failed = 0;
+      queueStatus.total = 0;
     }
     bulk.username = ctx.username;
+    bulk.taskKey = ctx.taskKey || nextKey;
     bulk.contextKind = ctx.kind;
     bulk.contextLabel = ctx.label;
     bulk.collectionOwner = ctx.collectionOwner || null;
@@ -1249,14 +2670,20 @@
         </div>
       </div>
 
+      <div class="xvault-hud-other-tasks is-hidden" id="xvault-hud-other-tasks"></div>
+
       <div class="xvault-hud-stats">
         <div class="xvault-stat-box">
           <div class="xvault-stat-val" id="xvault-stat-scanned" title="${bulk.scannedCount}">${formatCompactCount(bulk.scannedCount)}</div>
           <div class="xvault-stat-lbl">${L.scanned}</div>
         </div>
         <div class="xvault-stat-box">
-          <div class="xvault-stat-val is-blue" id="xvault-stat-queued" title="${bulk.queuedCount}">${formatCompactCount(bulk.queuedCount)}</div>
+          <div class="xvault-stat-val is-blue" id="xvault-stat-queued" title="${queueStatus.remaining}">${formatCompactCount(queueStatus.remaining)}</div>
           <div class="xvault-stat-lbl">${L.queued}</div>
+        </div>
+        <div class="xvault-stat-box">
+          <div class="xvault-stat-val is-green" id="xvault-stat-completed" title="${queueStatus.completed}">${formatCompactCount(queueStatus.completed)}</div>
+          <div class="xvault-stat-lbl">${L.completedStat}</div>
         </div>
         <div class="xvault-stat-box">
           <div class="xvault-stat-val is-amber" id="xvault-stat-skipped" title="${bulk.skippedCount}">${formatCompactCount(bulk.skippedCount)}</div>
@@ -1328,23 +2755,131 @@
       });
     });
 
+    updateHudOtherTasksBanner();
     updateHudProgressBar();
     renderHudActionButtons();
     ensureEdgeTab();
+  }
+
+  function updateHudOtherTasksBanner() {
+    if (!hudEl) return;
+    const box = hudEl.querySelector('#xvault-hud-other-tasks');
+    if (!box) return;
+    const otherCount = Number(queueStatus.otherRemaining) || 0;
+    if (otherCount <= 0 || !Array.isArray(queueStatus.otherTasks) || queueStatus.otherTasks.length === 0) {
+      box.classList.add('is-hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const L = getHudDict();
+    const label = formatOtherTasksLabel(queueStatus.otherTasks);
+    const isPaused = Boolean(queueStatus.isPaused);
+    const tpl = isPaused ? L.otherTaskPausedBanner : L.otherTaskActiveBanner;
+    const text = (tpl || '')
+      .replace('{label}', label)
+      .replace('{n}', formatCompactCount(otherCount));
+
+    box.classList.remove('is-hidden');
+    box.classList.toggle('is-paused', isPaused);
+    box.innerHTML = `
+      <div class="xvault-other-tasks-text">${escapeHtml(text)}</div>
+      <div class="xvault-other-tasks-actions">
+        <button type="button" class="xvault-other-mini-btn is-primary" id="xvault-other-toggle">
+          ${escapeHtml(isPaused ? L.resume : L.pause)}
+        </button>
+        ${
+          isPaused
+            ? `<button type="button" class="xvault-other-mini-btn is-danger" id="xvault-other-clear">${escapeHtml(L.otherTaskClearBtn)}</button>`
+            : ''
+        }
+      </div>
+    `;
+
+    box.querySelector('#xvault-other-toggle')?.addEventListener('click', async () => {
+      const res = await sendMsg(queueStatus.isPaused ? 'RESUME_QUEUE' : 'PAUSE_QUEUE');
+      if (res?.ok && res.data?.tabQueue) applyTabQueueUpdate(res.data.tabQueue);
+    });
+    box.querySelector('#xvault-other-clear')?.addEventListener('click', async () => {
+      for (const grp of queueStatus.otherTasks) {
+        if (grp?.taskKey) {
+          await sendMsg('CANCEL_TASK_QUEUE', { taskKey: grp.taskKey });
+        }
+      }
+      await syncQueueStatusFromBackground();
+      showToast(L.otherTaskClearedToast, 'info', 'bulk-status');
+    });
+  }
+
+  function showOtherTasksStartModal({ otherTasks, otherRemaining }) {
+    document.getElementById('xvault-nav-guard')?.remove();
+    const L = getHudDict();
+    const label = formatOtherTasksLabel(otherTasks);
+    const countLabel = formatCompactCount(Math.max(1, Number(otherRemaining) || 1));
+    const bodyText = (L.otherTaskModalBody || '')
+      .replace('{label}', label)
+      .replace('{n}', countLabel);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'xvault-nav-guard';
+    if (isHudLightTheme()) overlay.classList.add('is-light');
+    overlay.innerHTML = `
+      <div class="xvault-guard-card" role="dialog" aria-modal="true">
+        <div class="xvault-guard-title">${escapeHtml(L.otherTaskModalTitle)}</div>
+        <div class="xvault-guard-body">${escapeHtml(bodyText)}</div>
+        <div class="xvault-guard-actions is-stacked">
+          <button type="button" class="xvault-btn xvault-btn-primary" id="xvault-ot-keep-start">
+            <span class="xvault-icon-resume">${DOWNLOAD_SVG}</span><span>${escapeHtml(L.otherTaskKeepAndStartBtn)}</span>
+          </button>
+          <button type="button" class="xvault-btn xvault-btn-danger" id="xvault-ot-discard-start">
+            ${HUD_CLOSE_SVG}<span>${escapeHtml((L.otherTaskDiscardAndStartBtn || '').replace('{n}', countLabel))}</span>
+          </button>
+          <button type="button" class="xvault-btn xvault-btn-secondary" id="xvault-ot-cancel">${escapeHtml(L.keepQueue)}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    overlay.querySelector('#xvault-ot-cancel')?.addEventListener('click', () => {
+      overlay.remove();
+    });
+    overlay.querySelector('#xvault-ot-keep-start')?.addEventListener('click', async () => {
+      overlay.remove();
+      await sendMsg('RESUME_QUEUE');
+      await startBulkScan({ skipOtherTasksPrompt: true });
+    });
+    overlay.querySelector('#xvault-ot-discard-start')?.addEventListener('click', async () => {
+      overlay.remove();
+      for (const grp of otherTasks || []) {
+        if (grp?.taskKey) {
+          await sendMsg('CANCEL_TASK_QUEUE', { taskKey: grp.taskKey });
+        }
+      }
+      await sendMsg('RESUME_QUEUE');
+      await startBulkScan({ skipOtherTasksPrompt: true });
+    });
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
   }
 
   function updateHudCounters() {
     if (!hudEl) return;
     const s = hudEl.querySelector('#xvault-stat-scanned');
     const q = hudEl.querySelector('#xvault-stat-queued');
+    const c = hudEl.querySelector('#xvault-stat-completed');
     const k = hudEl.querySelector('#xvault-stat-skipped');
     if (s) {
       s.textContent = formatCompactCount(bulk.scannedCount);
       s.title = String(bulk.scannedCount);
     }
     if (q) {
-      q.textContent = formatCompactCount(bulk.queuedCount);
-      q.title = String(bulk.queuedCount);
+      q.textContent = formatCompactCount(queueStatus.remaining);
+      q.title = String(queueStatus.remaining);
+    }
+    if (c) {
+      c.textContent = formatCompactCount(queueStatus.completed);
+      c.title = String(queueStatus.completed);
     }
     if (k) {
       k.textContent = formatCompactCount(bulk.skippedCount);
@@ -1352,8 +2887,37 @@
     }
   }
 
-  async function startBulkScan() {
+  async function startBulkScan({ skipOtherTasksPrompt = false } = {}) {
     if (bulk.active) return;
+
+    // Strict route guard: never allow bulk scanning on Home, Explore, Search, or non-profile/collection pages
+    const liveCtx = getBulkContext();
+    if (!liveCtx || !liveCtx.username) {
+      hideBulkHudCompletely();
+      showToast(getHudDict().toastNeedProfile, 'warn');
+      return;
+    }
+
+    // Pull latest queue status first so we detect any paused tasks from a previous profile/collection
+    await syncQueueStatusFromBackground();
+    if (!skipOtherTasksPrompt && queueStatus.isPaused && (queueStatus.otherRemaining || 0) > 0) {
+      showOtherTasksStartModal({
+        otherTasks: queueStatus.otherTasks,
+        otherRemaining: queueStatus.otherRemaining
+      });
+      return;
+    }
+    if (queueStatus.isPaused) {
+      await sendMsg('RESUME_QUEUE');
+    }
+
+    bulk.username = liveCtx.username;
+    bulk.taskKey = liveCtx.taskKey || `${liveCtx.kind}:${liveCtx.username}`;
+    bulk.contextKind = liveCtx.kind;
+    bulk.contextLabel = liveCtx.label;
+    bulk.collectionOwner = liveCtx.collectionOwner || null;
+    bulk.isCollection = Boolean(liveCtx.isCollection);
+    bulk.isOwnContext = Boolean(liveCtx.isOwnContext);
 
     await refreshDownloadedSets();
     const settingsRes = await sendMsg('GET_SETTINGS');
@@ -1372,6 +2936,7 @@
     bulk.scannedCount = 0;
     bulk.queuedCount = 0;
     bulk.skippedCount = 0;
+    bulk.localSkippedCount = 0;
     bulk.consecutiveKnown = 0;
     bulk.idleRounds = 0;
     bulk.lastScrollHeight = 0;
@@ -1494,14 +3059,22 @@
           item = {
             ...item,
             pageLang,
+            taskKey: bulk.taskKey,
             collectionType: 'own_posts',
             collectionOwner: bulk.collectionOwner || bulk.username
+          };
+        } else {
+          item = {
+            ...item,
+            pageLang,
+            taskKey: bulk.taskKey
           };
         }
       } else {
         item = {
           ...item,
           pageLang,
+          taskKey: bulk.taskKey,
           collectionType: bulk.contextKind, // 'bookmarks' | 'likes'
           collectionOwner: bulk.collectionOwner || getLoggedInUsername() || 'account'
         };
@@ -1518,6 +3091,7 @@
       // Fast local duplicate check & incremental stop
       if (downloadedMediaKeys.has(item.mediaKey)) {
         bulk.skippedCount++;
+        bulk.localSkippedCount++;
         bulk.consecutiveKnown++;
         if (bulk.mode === 'new_only' && bulk.consecutiveKnown >= bulk.stopThreshold) {
           hitDupStop = true;
@@ -1538,10 +3112,16 @@
     }
 
     if (toEnqueue.length > 0) {
+      const seqBefore = queueNotifySeq;
       const res = await sendMsg('ENQUEUE_MEDIA', { items: toEnqueue, forceRedownload: false });
       if (res?.ok && res.data) {
-        bulk.queuedCount += res.data.added || 0;
+        const added = res.data.added || 0;
+        bulk.queuedCount += added;
         bulk.skippedCount += res.data.skipped || 0;
+        if (added > 0 && queueNotifySeq === seqBefore) {
+          queueStatus.remaining += added;
+          queueStatus.total += added;
+        }
       }
     }
 
@@ -1553,25 +3133,43 @@
     }
   }
 
-  function pauseBulkScan() {
-    if (!bulk.active || bulk.paused) return;
+  async function pauseBulkScan({ fromBackground = false } = {}) {
+    if (!bulk.active) return;
+    const wasAlreadyPaused = Boolean(bulk.paused);
     bulk.paused = true;
+    // Two-stage pause: pause ONLY the scanner so already-queued items keep draining to 0!
     window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_PAUSE' }, '*');
-    renderBulkHud();
-    syncBulkStateToBackground(true);
-    // Pause global queue only if no other X tab is actively scanning/downloading
-    sendMsg('PAUSE_QUEUE', { onlyIfSoleTab: true });
-    showToast(getHudDict().toastPaused, 'info', 'bulk-status');
+    updateHudOtherTasksBanner();
+    updateHudStatusUI();
+    if (!fromBackground) {
+      const res = await sendMsg('PAUSE_QUEUE');
+      if (res?.ok && res.data?.tabQueue) {
+        applyTabQueueUpdate(res.data.tabQueue);
+      }
+      if (!wasAlreadyPaused) {
+        const L = getHudDict();
+        showToast(queueStatus.remaining > 0 ? L.toastScanPausedDraining : L.toastScanPaused, 'info', 'bulk-status');
+      }
+    }
   }
 
-  function resumeBulkScan() {
-    if (!bulk.active || !bulk.paused) return;
+  async function resumeBulkScan({ fromBackground = false } = {}) {
+    if (!bulk.active) return;
+    const wasPaused = Boolean(bulk.paused || queueStatus.isPaused);
     bulk.paused = false;
+    queueStatus.isPaused = false;
     window.postMessage({ source: 'XVAULT_CONTENT', type: 'API_SCAN_RESUME' }, '*');
-    renderBulkHud();
-    syncBulkStateToBackground(true);
-    sendMsg('RESUME_QUEUE', { onlyIfSoleTab: true });
-    showToast(getHudDict().toastResumed, 'success', 'bulk-status');
+    updateHudOtherTasksBanner();
+    updateHudStatusUI();
+    if (!fromBackground) {
+      const res = await sendMsg('RESUME_QUEUE');
+      if (res?.ok && res.data?.tabQueue) {
+        applyTabQueueUpdate(res.data.tabQueue);
+      }
+      if (wasPaused) {
+        showToast(getHudDict().toastResumed, 'success', 'bulk-status');
+      }
+    }
   }
 
   function stopBulkScan(reason = getHudDict().toastDoneDefault) {
@@ -1606,10 +3204,12 @@
         active: bulk.active,
         paused: bulk.paused,
         username: bulk.username,
+        taskKey: bulk.taskKey,
         mode: bulk.mode,
         scannedCount: bulk.scannedCount,
         queuedCount: bulk.queuedCount,
-        skippedCount: bulk.skippedCount
+        skippedCount: bulk.skippedCount,
+        localSkippedCount: bulk.localSkippedCount
       });
     };
     if (immediate || !bulk.active) {
@@ -1664,12 +3264,25 @@
     requestAnimationFrame(() => {
       scanScheduled = false;
       scanDOMForTweets();
+      scanDOMForFullscreenMedia();
       ensureProfileBulkButton();
+      ensureProfileMediaButtons();
     });
+  }
+
+  // Expand Resource Timing buffer so long immersive video sessions keep recording video.twimg.com stream IDs
+  try {
+    performance?.setResourceTimingBufferSize?.(1000);
+  } catch {
+    // ignore
   }
 
   const observer = new MutationObserver(scheduleDOMScan);
   observer.observe(document.body, { childList: true, subtree: true });
+
+  // Re-scan fullscreen media whenever a new video starts playing or loads metadata (auto-advance / swipe)
+  document.addEventListener('play', scheduleDOMScan, true);
+  document.addEventListener('loadedmetadata', scheduleDOMScan, true);
 
   // ============================================================
   // ACTIVE-SCAN NAVIGATION GUARD (Prevents Accidental Interruptions)
@@ -1711,7 +3324,7 @@
     (e) => {
       if (!bulk.active) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // Opening in new tab is safe!
-      if (e.target.closest('#xvault-bulk-hud, #xvault-edge-tab, #xvault-nav-guard, .xvault-tweet-btn, #xvault-profile-bulk-btn')) {
+      if (e.target.closest('#xvault-bulk-hud, #xvault-edge-tab, #xvault-nav-guard, .xvault-tweet-btn, #xvault-profile-bulk-btn, .xvault-profile-media-btn')) {
         return;
       }
       const link = e.target.closest('a[href]');
@@ -1753,27 +3366,65 @@
     }
   });
 
-  // Detect SPA route changes (including browser Back/Forward)
+  // Detect SPA route changes (including browser Back/Forward, Home, Explore, etc.)
   let lastUrl = location.href;
   setInterval(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       const newPath = window.location.pathname.toLowerCase();
-      // If user navigated away via Back/Forward while scanning, stop scan cleanly (ignore photo lightbox)
-      if (bulk.active && bulk.scanStartPath && newPath !== bulk.scanStartPath && !/\/photo\/\d+$/i.test(newPath)) {
-        stopBulkScan(getHudDict().toastUserStopped);
-      } else if (!bulk.active && hudEl && hudEl.classList.contains('is-open')) {
-        const nextCtx = getBulkContext();
-        if (nextCtx && `${nextCtx.kind}:${nextCtx.username}` !== `${bulk.contextKind}:${bulk.username}`) {
-          openBulkHud(nextCtx);
+      const isMediaLightbox = /\/(photo|video)\/\d+$/i.test(newPath);
+      const nextCtx = getBulkContext();
+
+      if (!nextCtx && !isMediaLightbox) {
+        // Navigated to a non-bulk route (Home, Explore, Notifications, Search, single tweet, etc.) -> stop scan & hide HUD
+        if (bulk.active) {
+          stopBulkScan(getHudDict().toastUserStopped);
+        }
+        hideBulkHudCompletely();
+      } else if (nextCtx) {
+        if (bulk.active && bulk.scanStartPath && newPath !== bulk.scanStartPath && !isMediaLightbox) {
+          stopBulkScan(getHudDict().toastUserStopped);
+        }
+        const nextKey = nextCtx.taskKey || `${nextCtx.kind}:${nextCtx.username}`;
+        const prevKey = bulk.taskKey || `${bulk.contextKind}:${bulk.username}`;
+        if (!bulk.active && nextKey !== prevKey) {
+          if (hudEl && hudEl.classList.contains('is-open')) {
+            openBulkHud(nextCtx);
+          } else {
+            bulk.username = nextCtx.username;
+            bulk.taskKey = nextKey;
+            bulk.contextKind = nextCtx.kind;
+            bulk.contextLabel = nextCtx.label;
+            bulk.collectionOwner = nextCtx.collectionOwner || null;
+            bulk.isCollection = Boolean(nextCtx.isCollection);
+            bulk.isOwnContext = Boolean(nextCtx.isOwnContext);
+            bulk.finishedSession = false;
+            bulk.scannedCount = 0;
+            bulk.queuedCount = 0;
+            bulk.skippedCount = 0;
+            bulk.localSkippedCount = 0;
+            queueStatus.taskKey = nextKey;
+            queueStatus.remaining = 0;
+            queueStatus.downloading = 0;
+            queueStatus.completed = 0;
+            queueStatus.failed = 0;
+            queueStatus.total = 0;
+            if (hudEl) renderBulkHud();
+            syncQueueStatusFromBackground();
+          }
         }
       }
       scheduleDOMScan();
     }
-  }, 600);
+  }, 450);
+
+  // Request any GraphQL media batches captured by interceptor.js at document_start before content.js loaded
+  window.postMessage({ source: 'XVAULT_CONTENT', type: 'CONTENT_READY' }, '*');
 
   // Clear any stale scan entry in Service Worker if this tab was hard-reloaded
-  sendMsg('TAB_CONTENT_INIT');
+  sendMsg('TAB_CONTENT_INIT').then(() => {
+    syncQueueStatusFromBackground();
+  });
   refreshDownloadedSets();
   scheduleDOMScan();
 })();

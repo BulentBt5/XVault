@@ -469,3 +469,333 @@ test('Diagnostic logger sanitizes sensitive tokens and builds GitHub-ready bug r
   assert.ok(markdown.includes('C:\\Users\\<USER>'));
   assert.ok(issueUrl && issueUrl.startsWith('https://github.com/BulentBt5/XVault/issues/new?'));
 });
+
+test('Path conflict detection and copyable folder path handle overridden absolute OS paths', async () => {
+  const expectedRel = 'XVault/theuniverse_cbs/theuniverse_cbs_2026-12-09_2130729529815842933_01.jpg';
+  const overriddenWin = 'C:\\Users\\demo\\Downloads\\HZAj2jTW0AA_1zT.jpg';
+  const validWin = 'C:\\Users\\demo\\Downloads\\XVault\\theuniverse_cbs\\theuniverse_cbs_2026-12-09_2130729529815842933_01.jpg';
+
+  assert.equal(isDownloadPathMismatched(expectedRel, overriddenWin), true);
+  assert.equal(isDownloadPathMismatched(expectedRel, validWin), false);
+
+  assert.equal(
+    buildCopyableFolderPath(overriddenWin, { platform: 'Win32' }),
+    'C:\\Users\\demo\\Downloads'
+  );
+  assert.equal(
+    buildCopyableFolderPath('/Users/demo/Downloads/HZAj2jTW0AA_1zT.jpg', { platform: 'MacIntel' }),
+    '/Users/demo/Downloads'
+  );
+  assert.equal(
+    buildCopyableFolderPath('HZAj2jTW0AA_1zT.jpg', { platform: 'Win32' }),
+    '%USERPROFILE%\\Downloads'
+  );
+  assert.equal(
+    buildCopyableFolderPath(expectedRel, { platform: 'Win32' }),
+    '%USERPROFILE%\\Downloads\\XVault\\theuniverse_cbs'
+  );
+
+  const qm = new QueueManager();
+  await qm.setFilenameConflictState({
+    detected: true,
+    expectedPath: expectedRel,
+    actualPath: overriddenWin,
+    detectedAt: 123456
+  });
+  assert.equal(qm.filenameConflictState.detected, true);
+  assert.equal(qm.filenameConflictState.actualPath, overriddenWin);
+
+  await qm.dismissFilenameConflictHint();
+  assert.equal(qm.filenameConflictState.detected, false);
+});
+
+test('extractMediaFromGraphQL supports X 2026 Relay schema (media_entities2 without legacy.extended_entities)', () => {
+  const relayPayload = {
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [
+          {
+            entries: [
+              {
+                content: {
+                  content: {
+                    __typename: 'TimelineTweet',
+                    tweet_results: {
+                      rest_id: '2130532591413735478',
+                      result: {
+                        __isTweetResult: 'Tweet',
+                        __typename: 'Tweet',
+                        rest_id: '2130532591413735478',
+                        core: {
+                          user_results: {
+                            result: {
+                              __typename: 'User',
+                              core: { name: 'The Universe', screen_name: 'TheUniverse_CBS' },
+                              legacy: { notifications: false }
+                            }
+                          }
+                        },
+                        details: {
+                          full_text: 'Solar System'
+                        },
+                        legacy: {},
+                        media_entities2: [
+                          {
+                            __typename: 'ApiMediaEntity',
+                            id_str: '2130508452451745792',
+                            media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/2130508452451745792/img/Ds2F6-KvrNs_1a7B.jpg',
+                            original_info: { height: 1280, width: 720 },
+                            type: 'video',
+                            video_info: {
+                              duration_millis: 60011,
+                              variants: [
+                                { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/amplify_video/2130508452451745792/pl/playlist.m3u8' },
+                                { bitrate: 632000, content_type: 'video/mp4', url: 'https://video.twimg.com/amplify_video/2130508452451745792/vid/avc1/320x568/low.mp4' },
+                                { bitrate: 2176000, content_type: 'video/mp4', url: 'https://video.twimg.com/amplify_video/2130508452451745792/vid/avc1/720x1280/high.mp4' }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+
+  const extracted = extractMediaFromGraphQL(relayPayload);
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0].tweetId, '2130532591413735478');
+  assert.equal(extracted[0].mediaId, '2130508452451745792');
+  assert.equal(extracted[0].username, 'theuniverse_cbs');
+  assert.equal(extracted[0].mediaType, 'video');
+  assert.equal(extracted[0].url, 'https://video.twimg.com/amplify_video/2130508452451745792/vid/avc1/720x1280/high.mp4');
+
+  // Verify Relay Base64 ID decoding + unified_card JSON media extraction + sourceTweetId tracking
+  const base64Id = Buffer.from('Tweet:2130999888777666555').toString('base64');
+  const unifiedCardPayload = {
+    tweet_results: {
+      result: {
+        __typename: 'Tweet',
+        id: base64Id,
+        core: { user_results: { result: { core: { screen_name: 'TheUniverse_CBS', name: 'The Universe' } } } },
+        card: {
+          binding_values: {
+            unified_card: {
+              string_value: JSON.stringify({
+                media_entities: {
+                  '998877': {
+                    id_str: '998877',
+                    type: 'video',
+                    source_status_id_str: '111222333444',
+                    media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/998877/img/thumb.jpg',
+                    video_info: {
+                      variants: [
+                        { bitrate: 2176000, content_type: 'video/mp4', url: 'https://video.twimg.com/amplify_video/998877/vid/hd.mp4' }
+                      ]
+                    }
+                  }
+                }
+              })
+            }
+          }
+        }
+      }
+    }
+  };
+
+  const cardExtracted = extractMediaFromGraphQL(unifiedCardPayload);
+  assert.equal(cardExtracted.length, 1);
+  assert.equal(cardExtracted[0].tweetId, '2130999888777666555');
+  assert.equal(cardExtracted[0].sourceTweetId, '111222333444');
+  assert.equal(cardExtracted[0].url, 'https://video.twimg.com/amplify_video/998877/vid/hd.mp4');
+});
+
+test('QueueManager stopScanAndResumeQueue stops active bulk scans and resumes queue', async () => {
+  const qm = new QueueManager();
+  qm.scheduleBroadcast = () => {};
+  qm.updateKeepAliveAlarm = () => {};
+  let resumeCalled = 0;
+  qm.resumeQueue = async () => {
+    resumeCalled++;
+  };
+
+  qm.updateBulkScanState({ active: true, paused: true, username: 'greenvibebs', scannedCount: 19, queuedCount: 13 }, 401);
+  assert.equal(qm.getActiveBulkScans().length, 1);
+
+  await qm.stopScanAndResumeQueue();
+  assert.equal(qm.getActiveBulkScans().length, 0);
+  assert.equal(qm.bulkScanState.active, false);
+  assert.equal(resumeCalled, 1);
+});
+
+test('QueueManager syncs localSkippedCount deltas into sessionSkipped and isolates tab queue summaries', () => {
+  const qm = new QueueManager();
+  qm.scheduleBroadcast = () => {};
+  qm.updateKeepAliveAlarm = () => {};
+
+  // Scan 1 on tab 501 reports 5 local skips, then 12, then stops at 18
+  qm.updateBulkScanState({ active: true, username: 'lunaaestt', localSkippedCount: 5 }, 501);
+  assert.equal(qm.sessionStats.sessionSkipped, 5);
+  qm.updateBulkScanState({ active: true, username: 'lunaaestt', localSkippedCount: 12 }, 501);
+  assert.equal(qm.sessionStats.sessionSkipped, 12);
+  qm.updateBulkScanState({ active: false, username: 'lunaaestt', localSkippedCount: 18 }, 501);
+  assert.equal(qm.sessionStats.sessionSkipped, 18);
+
+  // Scan 2 on tab 501 starts fresh from localSkippedCount = 3 -> adds +3 (= 21 total)
+  qm.updateBulkScanState({ active: true, username: 'lunaaestt', localSkippedCount: 3 }, 501);
+  assert.equal(qm.sessionStats.sessionSkipped, 21);
+
+  // Tab queue summary: matches own tabId + orphan/restored profile items, while excluding another open X tab's items
+  const openXTabs = new Set([501, 502]);
+  const items = [
+    { mediaKey: '1', username: 'lunaaestt', sourceTabId: 501, status: 'downloading' },
+    { mediaKey: '2', username: 'lunaaestt', sourceTabId: 501, status: 'pending' },
+    { mediaKey: '3', username: 'lunaaestt', sourceTabId: 999, status: 'completed' }, // closed tab / restored -> matches profile URL
+    { mediaKey: '4', username: 'nasa', sourceTabId: 502, status: 'downloading' } // active in open tab 502 -> must NOT leak into tab 501
+  ];
+  const tab501 = qm.summarizeTabQueueItems(items, openXTabs, 501, 'https://x.com/lunaaestt/media');
+  assert.equal(tab501.remaining, 2);
+  assert.equal(tab501.downloading, 1);
+  assert.equal(tab501.completed, 1);
+  assert.equal(tab501.total, 3);
+
+  const tab502 = qm.summarizeTabQueueItems(items, openXTabs, 502, 'https://x.com/nasa');
+  assert.equal(tab502.remaining, 1);
+  assert.equal(tab502.completed, 0);
+  assert.equal(tab502.total, 1);
+});
+
+test('QueueManager prevents pause-resume desync and isolates Profile vs Bookmarks/Likes tasks & folders', () => {
+  const qm = new QueueManager();
+  qm.scheduleBroadcast = () => {};
+  qm.updateKeepAliveAlarm = () => {};
+
+  // 1. Authoritative scan.paused preservation across throttled 300ms BULK_SCAN_UPDATE ticks:
+  // Starting a fresh active scan initializes paused=false, and delayed 300ms counter updates cannot flip paused state!
+  qm.isPaused = false;
+  qm.updateBulkScanState({ active: true, paused: false, username: 'lunaaestt', taskKey: 'profile:lunaaestt', scannedCount: 120 }, 501);
+  assert.equal(qm.bulkScanState.paused, false);
+  // Delayed 300ms tick carrying paused=true after resume cannot re-pause scan
+  qm.updateBulkScanState({ active: true, paused: true, username: 'lunaaestt', taskKey: 'profile:lunaaestt', scannedCount: 153 }, 501);
+  assert.equal(qm.bulkScanState.paused, false);
+
+  // 2. Same-tab navigation from @lunaaestt -> /i/history (Bookmarks):
+  // @lunaaestt's 2 paused items + 1 completed item must NOT pollute Bookmarks' own counters,
+  // and must appear cleanly in otherTasks / otherRemaining!
+  const openXTabs = new Set([501]);
+  const mixedItems = [
+    { mediaKey: 'p1', username: 'lunaaestt', taskKey: 'profile:lunaaestt', sourceTabId: 501, status: 'paused' },
+    { mediaKey: 'p2', username: 'lunaaestt', taskKey: 'profile:lunaaestt', sourceTabId: 501, status: 'paused' },
+    { mediaKey: 'p3', username: 'lunaaestt', taskKey: 'profile:lunaaestt', sourceTabId: 501, status: 'completed' },
+    { mediaKey: 'b1', username: 'lunaaestt', collectionType: 'bookmarks', collectionOwner: 'bulentertav', taskKey: 'bookmarks', sourceTabId: 501, status: 'pending' }
+  ];
+
+  const onBookmarks = qm.summarizeTabQueueItems(mixedItems, openXTabs, 501, 'https://x.com/i/history');
+  assert.equal(onBookmarks.taskKey, 'bookmarks');
+  assert.equal(onBookmarks.remaining, 1);
+  assert.equal(onBookmarks.completed, 0);
+  assert.equal(onBookmarks.total, 1);
+  assert.equal(onBookmarks.otherRemaining, 2);
+  assert.equal(onBookmarks.otherTasks.length, 1);
+  assert.equal(onBookmarks.otherTasks[0].taskKey, 'profile:lunaaestt');
+  assert.equal(onBookmarks.otherTasks[0].remaining, 2);
+
+  const onLikes = qm.summarizeTabQueueItems(mixedItems, openXTabs, 501, 'https://x.com/i/history/likes');
+  assert.equal(onLikes.taskKey, 'likes');
+  assert.equal(onLikes.remaining, 0);
+  assert.equal(onLikes.completed, 0);
+  assert.equal(onLikes.otherRemaining, 3); // 2 profile + 1 bookmarks
+
+  // 3. Downloaded files from Profile @lunaaestt vs Bookmarks @lunaaestt never mix into the same folder
+  const profilePath = buildDownloadFilename(
+    { username: 'lunaaestt', tweetId: '100', mediaIndex: 0, mediaType: 'photo', url: 'https://pbs.twimg.com/media/A.jpg' },
+    { ...DEFAULT_SETTINGS, language: 'tr' }
+  );
+  const bookmarkPath = buildDownloadFilename(
+    {
+      username: 'lunaaestt',
+      collectionType: 'bookmarks',
+      collectionOwner: 'bulentertav',
+      pageLang: 'tr',
+      tweetId: '100',
+      mediaIndex: 0,
+      mediaType: 'photo',
+      url: 'https://pbs.twimg.com/media/A.jpg'
+    },
+    { ...DEFAULT_SETTINGS, language: 'tr', organizeOwnProfile: true }
+  );
+  assert.notEqual(profilePath, bookmarkPath);
+  assert.ok(profilePath.startsWith('XVault/lunaaestt/'), `Unexpected profile path: ${profilePath}`);
+  assert.ok(bookmarkPath.startsWith('XVault/bulentertav/'), `Unexpected bookmark path: ${bookmarkPath}`);
+});
+
+test('Dashboard queue header buttons all collapse to icons and Profiles labels use Downloaded Profiles', () => {
+  const dashHtml = fs.readFileSync(path.resolve('dashboard/dashboard.html'), 'utf8');
+  assert.equal(fs.existsSync(path.resolve('assets/icons/lucide/check-check.svg')), true);
+  // Ensure #q-clear-done contains an .icon span so @media icon-button rule matches all 4 queue toolbar buttons
+  const clearDoneMatch = dashHtml.match(/<button[^>]*id="q-clear-done"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(clearDoneMatch, '#q-clear-done button must exist');
+  assert.equal(/class="icon\s+icon-check-check"/.test(clearDoneMatch[1]), true);
+  assert.equal(/id="prof-clear-all"/.test(dashHtml), true);
+  assert.equal(/id="history-pagination"/.test(dashHtml), true);
+  assert.equal(/id="profiles-pagination"/.test(dashHtml), true);
+
+  const i18nSrc = fs.readFileSync(path.resolve('shared/i18n.js'), 'utf8');
+  assert.equal(i18nSrc.includes("navProfiles: 'İndirilen Profiller'"), true);
+  assert.equal(i18nSrc.includes("navProfiles: 'Downloaded Profiles'"), true);
+});
+
+test('QueueManager two-stage pauseWork pauses scan first while draining queue, and pauses queue only when scan is inactive', async () => {
+  const qm = new QueueManager();
+  qm.initialized = true;
+  qm.scheduleBroadcast = () => {};
+  qm.broadcastState = async () => {};
+  qm.updateKeepAliveAlarm = () => {};
+  let processQueueCalls = 0;
+  qm.processQueue = async () => {
+    processQueueCalls++;
+  };
+  let internalQueuePauses = 0;
+  qm._pauseQueueInternal = async () => {
+    internalQueuePauses++;
+    qm.isPaused = true;
+  };
+
+  // Start an active profile scan on tab 501
+  qm.updateBulkScanState(
+    { active: true, paused: false, username: 'astronomytodayy', taskKey: 'profile:astronomytodayy', scannedCount: 40, queuedCount: 22 },
+    501
+  );
+  assert.equal(qm.bulkScanState.active, true);
+  assert.equal(qm.bulkScanState.paused, false);
+  assert.equal(qm.isPaused, false);
+
+  // Stage 1: Pausing while bulk scan is active pauses ONLY the scanner; queue keeps draining (isPaused remains false!)
+  const stage1 = await qm.pauseWork({ tabId: 501 });
+  assert.equal(stage1, 'scan_paused');
+  assert.equal(qm.bulkScanState.paused, true);
+  assert.equal(qm.isPaused, false);
+  assert.equal(internalQueuePauses, 0);
+  assert.equal(processQueueCalls, 1);
+
+  // Throttled 300ms BULK_SCAN_UPDATE arriving right after scan-pause must NOT overwrite scan.paused back to false
+  qm.updateBulkScanState(
+    { active: true, paused: false, username: 'astronomytodayy', taskKey: 'profile:astronomytodayy', scannedCount: 41, queuedCount: 22 },
+    501
+  );
+  assert.equal(qm.bulkScanState.paused, true);
+  assert.equal(qm.isPaused, false);
+
+  // Stage 2: Once scan ends (active: false), pausing pauses the download queue itself
+  qm.updateBulkScanState({ active: false, username: 'astronomytodayy' }, 501);
+  const stage2 = await qm.pauseWork({ tabId: 501 });
+  assert.equal(stage2, 'queue_paused');
+  assert.equal(internalQueuePauses, 1);
+  assert.equal(qm.isPaused, true);
+});
