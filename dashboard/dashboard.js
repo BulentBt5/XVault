@@ -747,11 +747,45 @@ let profilesTotalAll = 0;
 let profilesReqSeq = 0;
 let profilesSearchTimer = null;
 
-async function loadProfiles({ resetPage = false } = {}) {
+function renderProfilesSkeleton(count = 12) {
+  const grid = document.getElementById('profiles-grid');
+  if (!grid) return;
+  const widths = ['62%', '74%', '55%', '68%', '78%', '58%'];
+  grid.innerHTML = Array.from({ length: count }, (_, i) => {
+    const handleW = widths[i % widths.length];
+    return `
+      <div class="profile-card profile-card-skeleton" aria-hidden="true">
+        <div class="profile-head">
+          <div class="skel skel-circle"></div>
+          <div class="profile-meta">
+            <div class="profile-top">
+              <div class="skel skel-line" style="width:${handleW}; height:14px;"></div>
+              <div class="skel skel-pill"></div>
+            </div>
+            <div class="skel skel-line" style="width:72%; height:11px;"></div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <div class="skel skel-btn" style="flex:1;"></div>
+          <div class="skel skel-icon-box"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadProfiles({ resetPage = false, silent = false } = {}) {
   if (resetPage) profilesPage = 0;
   const reqId = ++profilesReqSeq;
   const query = (document.getElementById('prof-search')?.value || '').trim();
   const isFiltered = Boolean(query);
+
+  if (!silent) {
+    const grid = document.getElementById('profiles-grid');
+    if (grid && (!profilesCache.length || resetPage || !grid.children.length)) {
+      renderProfilesSkeleton(12);
+    }
+  }
 
   const res = await sendMsg('GET_PROFILES_PAGE', {
     offset: profilesPage * PROFILES_PAGE_SIZE,
@@ -814,13 +848,14 @@ function renderProfiles(items = profilesCache, isFiltered = false) {
   grid.innerHTML = items
     .map((p) => {
       const initial = escapeHtml((p.username || '?').charAt(0).toUpperCase());
-      const avatarImg = p.avatarUrl
-        ? `<img src="${escapeHtml(p.avatarUrl)}" alt="" loading="lazy" />`
+      const hasAvatar = Boolean(p.avatarUrl);
+      const avatarImg = hasAvatar
+        ? `<img src="${escapeHtml(p.avatarUrl)}" alt="" loading="lazy" decoding="async" />`
         : '';
       return `
       <div class="profile-card">
         <div class="profile-head">
-          <div class="profile-avatar">
+          <div class="profile-avatar${hasAvatar ? ' is-loading' : ''}">
             <span>${initial}</span>
             ${avatarImg}
           </div>
@@ -842,6 +877,25 @@ function renderProfiles(items = profilesCache, isFiltered = false) {
     `;
     })
     .join('');
+
+  grid.querySelectorAll('.profile-avatar.is-loading img').forEach((img) => {
+    const avatar = img.closest('.profile-avatar');
+    const finishLoaded = () => {
+      img.classList.add('is-loaded');
+      avatar?.classList.remove('is-loading');
+    };
+    const finishError = () => {
+      avatar?.classList.remove('is-loading');
+      img.remove();
+    };
+    if (img.complete) {
+      if (img.naturalWidth > 0) finishLoaded();
+      else finishError();
+    } else {
+      img.addEventListener('load', finishLoaded, { once: true });
+      img.addEventListener('error', finishError, { once: true });
+    }
+  });
 }
 
 document.getElementById('prof-search')?.addEventListener('input', () => {
@@ -1735,7 +1789,7 @@ chrome.runtime.onMessage.addListener((msg) => {
       document.getElementById('view-profiles')?.classList.contains('is-active') &&
       (msg.payload?.stats?.trackedProfiles !== prevTotalProf || msg.payload?.stats?.totalDownloaded !== prevTotalDl)
     ) {
-      loadProfiles();
+      loadProfiles({ silent: true });
     }
     if (document.getElementById('view-dev')?.classList.contains('is-active')) {
       renderDevConsole();

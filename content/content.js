@@ -22,21 +22,62 @@
   const tweetMediaCache = new Map();
   // Secondary index keyed by sourceTweetId (media.source_status_id_str) -> MediaItem[] for cross-posted videos
   const sourceTweetMediaCache = new Map();
+  // Secondary index keyed by media URL token (photo ID / video thumb ID / filename stem) -> tweetId for Media Grid matching
+  const mediaThumbIndex = new Map();
   // Pending on-demand tweet resolution callbacks keyed by requestId
   const pendingTweetResolvers = new Map();
   let resolveReqSeq = 0;
 
-  function cacheTweetMedia(tweetId, list) {
-    if (tweetMediaCache.has(tweetId)) {
-      tweetMediaCache.delete(tweetId);
+  function extractMediaUrlTokens(rawUrl) {
+    const tokens = [];
+    if (!rawUrl || typeof rawUrl !== 'string') return tokens;
+    const photoMatch = rawUrl.match(/pbs\.twimg\.com\/media\/([A-Za-z0-9_-]{6,})/i);
+    if (photoMatch) tokens.push(`photo:${photoMatch[1]}`);
+    const vidMatch = rawUrl.match(
+      /(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|amplify_video|ext_tw_video|tweet_video)\/(\d{6,})/i
+    );
+    if (vidMatch) tokens.push(`vid:${vidMatch[1]}`);
+    try {
+      const u = new URL(rawUrl);
+      const seg = (u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+      if (seg.length >= 8 && !/^\d+x\d+$/.test(seg)) {
+        tokens.push(`stem:${seg}`);
+      }
+    } catch {
+      // ignore
     }
-    tweetMediaCache.set(tweetId, list);
+    return tokens;
+  }
+
+  function findTweetIdByMediaSrc(rawUrl) {
+    for (const tok of extractMediaUrlTokens(rawUrl)) {
+      const tid = mediaThumbIndex.get(tok);
+      if (tid) return tid;
+    }
+    return null;
+  }
+
+  function cacheTweetMedia(tweetId, list) {
+    const tidStr = String(tweetId);
+    if (tweetMediaCache.has(tidStr)) {
+      tweetMediaCache.delete(tidStr);
+    }
+    tweetMediaCache.set(tidStr, list);
     while (tweetMediaCache.size > MAX_TWEET_CACHE_SIZE) {
       const oldestKey = tweetMediaCache.keys().next().value;
       tweetMediaCache.delete(oldestKey);
     }
     for (const it of list) {
-      if (it?.sourceTweetId && it.sourceTweetId !== String(tweetId)) {
+      for (const tok of extractMediaUrlTokens(it?.thumbnailUrl)) {
+        mediaThumbIndex.set(tok, tidStr);
+      }
+      for (const tok of extractMediaUrlTokens(it?.url)) {
+        mediaThumbIndex.set(tok, tidStr);
+      }
+      if (it?.mediaId && /^\d{6,}$/.test(String(it.mediaId))) {
+        mediaThumbIndex.set(`vid:${it.mediaId}`, tidStr);
+      }
+      if (it?.sourceTweetId && it.sourceTweetId !== tidStr) {
         const srcList = sourceTweetMediaCache.get(it.sourceTweetId) || [];
         if (!srcList.some((x) => x.mediaId === it.mediaId)) {
           srcList.push(it);
@@ -47,6 +88,10 @@
           }
         }
       }
+    }
+    while (mediaThumbIndex.size > MAX_TWEET_CACHE_SIZE * 4) {
+      const oldestTok = mediaThumbIndex.keys().next().value;
+      mediaThumbIndex.delete(oldestTok);
     }
   }
 
@@ -667,6 +712,7 @@
 
     if (affectedTweetIds.size > 0) {
       scanDOMForTweets();
+      scanDOMForMediaGrid();
       scanDOMForFullscreenMedia();
     }
   });
@@ -933,6 +979,11 @@
 
   function extractUsernameFromArticle(article) {
     if (!article) return 'unknown';
+    // Direct status link element (e.g. Media Grid tile <a>)
+    if (article.matches?.('a[href*="/status/"]')) {
+      const directMatch = (article.getAttribute('href') || '').match(/^\/([^/]+)\/status\/\d+/);
+      if (directMatch && directMatch[1].toLowerCase() !== 'i') return directMatch[1].toLowerCase();
+    }
     // Prefer analytics or non-media status permalink first so embedded video attribution doesn't override author
     const analytics = article.querySelector('a[href*="/status/"][href$="/analytics"]');
     const am = analytics?.getAttribute('href')?.match(/^\/([^/]+)\/status\/\d+/);
@@ -974,10 +1025,11 @@
         const u = new URL(img.src);
         u.searchParams.set('name', 'orig');
         const pathParts = u.pathname.split('/');
-        const rawId = (pathParts[pathParts.length - 1] || `${tweetId}_${idx}`).split('.')[0];
+        const rawId = (pathParts[pathParts.length - 1] || `${tweetId || 'img'}_${idx}`).split('.')[0];
+        const safeTweetId = String(tweetId || rawId);
         items.push({
-          mediaKey: `${tweetId}_${rawId}`,
-          tweetId: String(tweetId),
+          mediaKey: `${safeTweetId}_${rawId}`,
+          tweetId: safeTweetId,
           mediaId: rawId,
           mediaIndex: idx,
           username,
@@ -1102,8 +1154,9 @@
 
   function renderTweetButtonState(btn, tweetId) {
     if (btn.classList.contains('is-loading')) return;
-    const isDone = downloadedTweetIds.has(String(tweetId));
-    const cached = tweetMediaCache.get(String(tweetId));
+    const tidStr = tweetId ? String(tweetId) : '';
+    const isDone = Boolean(tidStr && downloadedTweetIds.has(tidStr));
+    const cached = tidStr ? tweetMediaCache.get(tidStr) : null;
     const count = cached ? cached.length : 0;
     const sig = `${isDone ? '1' : '0'}_${count}`;
 
@@ -1113,6 +1166,9 @@
 
     const L = getHudDict();
     btn.classList.toggle('is-downloaded', isDone);
+    if (btn.classList.contains('xvault-grid-btn')) {
+      btn.classList.toggle('has-count', count > 1);
+    }
     btn.title = isDone
       ? L.tweetBtnDone
       : count > 1
@@ -1123,6 +1179,178 @@
       <span class="xvault-tweet-btn-icon">${isDone ? CHECK_SVG : DOWNLOAD_SVG}</span>
       ${count > 1 ? `<span class="xvault-tweet-btn-count">${count}</span>` : ''}
     `;
+  }
+
+  // ============================================================
+  // PROFILE / SEARCH MEDIA GRID TILE DOWNLOAD BUTTONS
+  // ============================================================
+  const GRID_MEDIA_SELECTOR = 'img[src*="pbs.twimg.com/media/"], img[src*="video_thumb"], video';
+  const GRID_EXCLUDE_SELECTOR = 'article, nav, header, aside, [role="dialog"], [role="tablist"], #xvault-bulk-hud';
+
+  function getMediaElementSrc(mediaEl) {
+    if (!mediaEl) return '';
+    if (mediaEl.tagName === 'VIDEO') return mediaEl.poster || mediaEl.currentSrc || mediaEl.src || '';
+    return mediaEl.src || '';
+  }
+
+  function resolveGridTileHost(baseEl, baseRect) {
+    if (!baseEl) return null;
+    const parent = baseEl.parentElement;
+    if (
+      parent &&
+      parent.tagName !== 'MAIN' &&
+      parent.tagName !== 'BODY' &&
+      !parent.matches(GRID_EXCLUDE_SELECTOR) &&
+      parent.querySelectorAll('a[href*="/status/"]').length <= 1 &&
+      parent.querySelectorAll(GRID_MEDIA_SELECTOR).length <= 1
+    ) {
+      const pRect = parent.getBoundingClientRect();
+      if (
+        pRect.width > 0 &&
+        pRect.height > 0 &&
+        pRect.width <= baseRect.width + 14 &&
+        pRect.height <= baseRect.height + 14
+      ) {
+        return parent;
+      }
+    }
+    return baseEl;
+  }
+
+  function findMediaGridTiles() {
+    const root = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main');
+    if (!root) return [];
+
+    const tiles = [];
+    const seenHosts = new Set();
+    const seenMediaEls = new Set();
+
+    // 1. Primary pass: <a href="/<user>/status/<id>/photo/..." or "/video/..."> grid tiles outside <article>
+    const statusLinks = root.querySelectorAll('a[href*="/status/"]');
+    for (const a of statusLinks) {
+      if (a.closest(GRID_EXCLUDE_SELECTOR)) continue;
+      const href = a.getAttribute('href') || '';
+      const idMatch = href.match(/\/status\/(\d+)/);
+      if (!idMatch) continue;
+      const tweetId = idMatch[1];
+
+      let mediaEl = a.querySelector(GRID_MEDIA_SELECTOR);
+      let tileRoot = a;
+      if (!mediaEl && a.parentElement && !a.parentElement.closest(GRID_EXCLUDE_SELECTOR)) {
+        if (a.parentElement.querySelectorAll('a[href*="/status/"]').length === 1) {
+          mediaEl = a.parentElement.querySelector(GRID_MEDIA_SELECTOR);
+          if (mediaEl) tileRoot = a.parentElement;
+        }
+      }
+      const isExplicitMediaLink = /\/status\/\d+\/(?:photo|video)\/\d+/i.test(href);
+      if (!mediaEl && !isExplicitMediaLink) continue;
+
+      const rect = tileRoot.getBoundingClientRect();
+      if (rect.width < 60 || rect.height < 60 || rect.width > 580) continue;
+
+      const host = resolveGridTileHost(tileRoot, rect);
+      if (!host || seenHosts.has(host)) continue;
+      seenHosts.add(host);
+      if (mediaEl) seenMediaEls.add(mediaEl);
+
+      tiles.push({
+        host,
+        tileRoot,
+        tweetId,
+        mediaSrc: getMediaElementSrc(mediaEl)
+      });
+    }
+
+    // 2. Fallback pass: linkless media grid tiles (e.g. new X UI button/div tiles without <a href="/status/...">)
+    const mediaEls = root.querySelectorAll(GRID_MEDIA_SELECTOR);
+    for (const mediaEl of mediaEls) {
+      if (seenMediaEls.has(mediaEl)) continue;
+      if (mediaEl.closest(GRID_EXCLUDE_SELECTOR)) continue;
+
+      const rect = mediaEl.getBoundingClientRect();
+      if (rect.width < 65 || rect.height < 65 || rect.width > 420 || rect.height > 460) continue;
+
+      // Walk up to the tightest single-tile wrapper
+      let tileRoot = mediaEl.parentElement;
+      let cur = mediaEl.parentElement;
+      for (let i = 0; i < 4 && cur && root.contains(cur); i++) {
+        if (cur.matches(GRID_EXCLUDE_SELECTOR) || cur.tagName === 'MAIN') break;
+        if (cur.querySelectorAll(GRID_MEDIA_SELECTOR).length > 1) break;
+        const cRect = cur.getBoundingClientRect();
+        if (cRect.width > rect.width + 16 || cRect.height > rect.height + 16) break;
+        tileRoot = cur;
+        cur = cur.parentElement;
+      }
+      if (!tileRoot || seenHosts.has(tileRoot)) continue;
+      seenHosts.add(tileRoot);
+      seenMediaEls.add(mediaEl);
+
+      const mediaSrc = getMediaElementSrc(mediaEl);
+      const nearestLink = tileRoot.closest('a[href*="/status/"]') || tileRoot.querySelector('a[href*="/status/"]');
+      const hrefId = nearestLink?.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1] || '';
+      const tweetId = hrefId || findTweetIdByMediaSrc(mediaSrc) || '';
+
+      tiles.push({
+        host: tileRoot,
+        tileRoot,
+        tweetId,
+        mediaSrc
+      });
+    }
+
+    return tiles;
+  }
+
+  function scanDOMForMediaGrid() {
+    const tiles = findMediaGridTiles();
+    for (const { host, tileRoot, tweetId, mediaSrc } of tiles) {
+      let btn = host.querySelector(':scope > .xvault-grid-btn');
+      if (!btn) {
+        if (window.getComputedStyle(host).position === 'static') {
+          host.style.position = 'relative';
+        }
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'xvault-grid-btn';
+        btn.dataset.tweetId = tweetId;
+        btn.dataset.mediaSrc = mediaSrc;
+        btn.title = getHudDict().tweetBtnSingle;
+
+        const stopGridNav = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        };
+        btn.addEventListener('pointerdown', stopGridNav);
+        btn.addEventListener('mousedown', stopGridNav);
+        btn.addEventListener('mouseup', stopGridNav);
+        btn.addEventListener('click', async (e) => {
+          stopGridNav(e);
+          const currentHost = btn.parentElement || host;
+          const currentLink = currentHost.matches?.('a[href*="/status/"]')
+            ? currentHost
+            : currentHost.querySelector?.('a[href*="/status/"]');
+          const currentTile = currentLink || currentHost || tileRoot;
+          const currentMediaEl = currentTile.querySelector?.(GRID_MEDIA_SELECTOR);
+          const liveSrc = currentMediaEl ? getMediaElementSrc(currentMediaEl) : btn.dataset.mediaSrc || '';
+          const liveHrefId = currentLink?.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1] || '';
+          const resolvedId = liveHrefId || findTweetIdByMediaSrc(liveSrc) || btn.dataset.tweetId || '';
+          if (resolvedId) {
+            btn.dataset.tweetId = resolvedId;
+          }
+          await handleSingleTweetDownload(currentTile, resolvedId, btn);
+        });
+
+        host.appendChild(btn);
+      } else if (btn.dataset.tweetId !== tweetId || btn.dataset.mediaSrc !== mediaSrc) {
+        // Handle X's virtualized grid DOM recycling cleanly
+        btn.dataset.tweetId = tweetId;
+        btn.dataset.mediaSrc = mediaSrc;
+        btn.dataset.renderSig = '';
+      }
+
+      renderTweetButtonState(btn, tweetId);
+    }
   }
 
   function findFullscreenMediaRoot(el) {
@@ -1434,7 +1662,7 @@
     }
   }
   function updateAllTweetButtonsState() {
-    document.querySelectorAll('.xvault-tweet-btn').forEach((btn) => {
+    document.querySelectorAll('.xvault-tweet-btn, .xvault-grid-btn').forEach((btn) => {
       const tweetId = btn.dataset.tweetId;
       if (tweetId) renderTweetButtonState(btn, tweetId);
     });
@@ -1515,9 +1743,10 @@
 
   async function handleSingleTweetDownload(article, tweetId, btn) {
     const hasVideoInDOM = Boolean(
-      article?.querySelector(
-        'video, div[data-testid="videoPlayer"], div[data-testid="videoComponent"], img[src*="video_thumb"], a[href*="/video/"]'
-      )
+      article?.matches?.('a[href*="/video/"]') ||
+        article?.querySelector(
+          'video, div[data-testid="videoPlayer"], div[data-testid="videoComponent"], img[src*="video_thumb"], a[href*="/video/"]'
+        )
     );
 
     let items = tweetId ? lookupCachedTweetMedia(tweetId) : [];
@@ -2587,7 +2816,7 @@
 
   function renderBulkHud() {
     if (!hudEl) return;
-    const isOnMediaTab = window.location.pathname.toLowerCase().endsWith('/media');
+    const isOnMediaTab = /\/(?:media|photos|videos)$/i.test(window.location.pathname);
     const avatarTarget = bulk.isOwnContext ? (bulk.collectionOwner || getLoggedInUsername()) : bulk.username;
     const avatarUrl = avatarTarget && avatarTarget !== 'bookmarks' ? findProfileAvatarUrl(avatarTarget) : null;
     const meta = getHudStatusMeta();
@@ -3264,6 +3493,7 @@
     requestAnimationFrame(() => {
       scanScheduled = false;
       scanDOMForTweets();
+      scanDOMForMediaGrid();
       scanDOMForFullscreenMedia();
       ensureProfileBulkButton();
       ensureProfileMediaButtons();
@@ -3324,7 +3554,7 @@
     (e) => {
       if (!bulk.active) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // Opening in new tab is safe!
-      if (e.target.closest('#xvault-bulk-hud, #xvault-edge-tab, #xvault-nav-guard, .xvault-tweet-btn, #xvault-profile-bulk-btn, .xvault-profile-media-btn')) {
+      if (e.target.closest('#xvault-bulk-hud, #xvault-edge-tab, #xvault-nav-guard, .xvault-tweet-btn, .xvault-grid-btn, #xvault-profile-bulk-btn, .xvault-profile-media-btn')) {
         return;
       }
       const link = e.target.closest('a[href]');

@@ -255,6 +255,90 @@
       height: 100%;
       object-fit: cover;
       border-radius: 50%;
+      opacity: 0;
+      transition: opacity 0.24s ease;
+    }
+    .profile-avatar img.is-loaded {
+      opacity: 1;
+    }
+    .profile-avatar > span {
+      transition: opacity 0.18s ease;
+    }
+    .profile-avatar.is-loading {
+      background: rgba(148, 163, 184, 0.1);
+      border-color: var(--border);
+    }
+    .profile-avatar.is-loading > span {
+      opacity: 0;
+    }
+    .profile-avatar.is-loading::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: linear-gradient(
+        110deg,
+        transparent 20%,
+        rgba(148, 163, 184, 0.24) 48%,
+        transparent 76%
+      );
+      background-size: 220% 100%;
+      animation: xvaultSkeletonShimmer 1.35s ease-in-out infinite;
+    }
+
+    /* Profile Card Skeletons */
+    @keyframes xvaultSkeletonShimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .profile-card-skeleton {
+      pointer-events: none;
+      user-select: none;
+    }
+    .skel {
+      position: relative;
+      overflow: hidden;
+      background: rgba(148, 163, 184, 0.11);
+      background-image: linear-gradient(
+        110deg,
+        rgba(148, 163, 184, 0.08) 20%,
+        rgba(148, 163, 184, 0.22) 48%,
+        rgba(148, 163, 184, 0.08) 76%
+      );
+      background-size: 220% 100%;
+      animation: xvaultSkeletonShimmer 1.35s ease-in-out infinite;
+    }
+    .skel-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .skel-line {
+      height: 12px;
+      border-radius: 6px;
+    }
+    .skel-pill {
+      width: 64px;
+      height: 22px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .skel-btn {
+      height: 30px;
+      border-radius: 8px;
+    }
+    .skel-icon-box {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .skel,
+      .profile-avatar.is-loading::after {
+        animation: none;
+      }
     }
     .profile-meta {
       flex: 1;
@@ -627,6 +711,28 @@
       background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(79, 70, 229, 0.16));
       color: #0369a1;
     }
+    :root[data-theme="light"] .profile-avatar.is-loading {
+      background: rgba(15, 23, 42, 0.06);
+    }
+    :root[data-theme="light"] .profile-avatar.is-loading::after {
+      background: linear-gradient(
+        110deg,
+        transparent 20%,
+        rgba(15, 23, 42, 0.12) 48%,
+        transparent 76%
+      );
+      background-size: 220% 100%;
+    }
+    :root[data-theme="light"] .skel {
+      background: rgba(15, 23, 42, 0.06);
+      background-image: linear-gradient(
+        110deg,
+        rgba(15, 23, 42, 0.05) 20%,
+        rgba(15, 23, 42, 0.13) 48%,
+        rgba(15, 23, 42, 0.05) 76%
+      );
+      background-size: 220% 100%;
+    }
     :root[data-theme="light"] .code-preview {
       background: #f8fafc;
       color: #047857;
@@ -941,7 +1047,7 @@
       <div class="brand-icon"><img src="../assets/icons/icon.svg" alt="XVault" /></div>
       <div>
         <div class="brand-name">XVault Pro</div>
-        <div class="brand-sub"><span id="app-version-label">v1.13.0</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
+        <div class="brand-sub"><span id="app-version-label">v1.13.1</span> · <span data-i18n="dashboardSub">Dashboard</span></div>
       </div>
     </div>
 
@@ -1026,7 +1132,7 @@
           <button type="button" class="btn btn-primary btn-sm" id="btn-banner-enable-direct">
             <span class="icon icon-folder-open icon-sm"></span> <span data-i18n="dfConflictBtn">Enable Direct Folder</span>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-dismiss-conflict" data-i18n-title="tipDismiss" title="Dismiss">
+          <button type="button" class="btn-icon-box btn-primary" id="btn-banner-dismiss-conflict" data-i18n-title="tipDismiss" title="Dismiss">
             <span class="icon icon-x icon-sm"></span>
           </button>
         </div>
@@ -1054,7 +1160,7 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <a class="btn btn-primary btn-sm" id="ov-update-link" href="#" target="_blank"><span class="icon icon-download icon-sm"></span> <span data-i18n="updDownloadBtn">Download Update</span></a>
-            <button type="button" class="btn-icon-box" id="ov-update-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+            <button type="button" class="btn-icon-box btn-primary" id="ov-update-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
           </div>
         </div>
       </div>
@@ -1067,7 +1173,7 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <button type="button" class="btn btn-success btn-sm" id="ov-whats-new-btn"><span class="icon icon-book-open icon-sm"></span> <span data-i18n="whatsNewBtn">See What's New</span></button>
-            <button type="button" class="btn-icon-box" id="ov-whats-new-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+            <button type="button" class="btn-icon-box btn-success" id="ov-whats-new-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
           </div>
         </div>
       </div>
@@ -1090,7 +1196,7 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <a class="btn btn-warn btn-sm" id="ov-support-link" href="https://buymeacoffee.com/bulentbengi" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"><span class="icon icon-sparkles icon-sm"></span> <span data-i18n="supportCoffeeBtn">Buy Me a Coffee</span></a>
-            <button type="button" class="btn-icon-box" id="ov-support-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
+            <button type="button" class="btn-icon-box btn-warn" id="ov-support-dismiss" data-i18n-title="tipDismiss" title="Dismiss"><span class="icon icon-x icon-sm"></span></button>
           </div>
         </div>
       </div>
@@ -1643,9 +1749,19 @@
 
         <!-- English Changelog -->
         <div data-lang-only="en">
+          <div class="changelog-item" data-version="v1.13.1">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.13.1</span>
+              <span>Media Grid Download Buttons &amp; Smoother Profiles View</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>Media Grid Download Buttons:</strong> Added one-click download buttons directly onto each tile in the profile Media, Photos, Videos, and Search Media grid views — complete with multi-media count badges and downloaded checkmarks.</li>
+              <li><strong>Smoother Downloaded Profiles Loading:</strong> Added shimmer skeleton placeholders and smooth avatar fade-in transitions in the Dashboard Profiles tab, plus refined icon button styling across light and dark themes.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.13.0">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.13.0</span>
+              <span class="pill pill-idle">v1.13.0</span>
               <span>New X Layout Support, Profile &amp; Cover Buttons, Smart Queue Drain &amp; Large-Library Pagination</span>
             </div>
             <ul class="changelog-list">
@@ -1796,9 +1912,19 @@
 
         <!-- Turkish Changelog -->
         <div data-lang-only="tr">
+          <div class="changelog-item" data-version="v1.13.1">
+            <div class="changelog-ver">
+              <span class="pill pill-running">v1.13.1</span>
+              <span>Medya Izgarası İndirme Butonları &amp; Akıcı Profiller Görünümü</span>
+            </div>
+            <ul class="changelog-list">
+              <li><strong>Medya Izgarası Tek Tıkla İndirme:</strong> Profildeki Medya, Fotoğraflar, Videolar ve Arama Medya ızgara görünümündeki her karenin sağ üst köşesine tek tek indirme butonu, çoklu medya sayı rozeti ve indirildi onayı eklendi.</li>
+              <li><strong>Akıcı Profil Yükleme Deneyimi:</strong> Yönetim Panelindeki İndirilen Profiller sekmesine yükleme iskeleti (skeleton) ve pürüzsüz avatar geçişleri eklendi; açık ve koyu tema ikon buton görünümleri iyileştirildi.</li>
+            </ul>
+          </div>
           <div class="changelog-item" data-version="v1.13.0">
             <div class="changelog-ver">
-              <span class="pill pill-running">v1.13.0</span>
+              <span class="pill pill-idle">v1.13.0</span>
               <span>Yeni X Arayüz Uyumu, Profil/Kapak İndirme, Akıllı Kuyruk Tamamlama &amp; Hızlı Sayfalama</span>
             </div>
             <ul class="changelog-list">
@@ -1981,14 +2107,14 @@
 
           <div class="field">
             <label data-i18n="dfFolderLabel">Target Folder</label>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 11px; border-radius:9px; border:1px solid var(--border-strong); background:var(--bg-elevated); min-height:38px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; height:30px; padding:0 6px 0 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg-elevated);">
               <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <span class="icon icon-folder-open icon-sm" style="color:#38bdf8; flex-shrink:0;"></span>
                 <span id="df-folder-name" style="font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">—</span>
               </div>
               <span class="pill pill-idle" id="df-status-pill" style="flex-shrink:0;">—</span>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+            <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:8px;">
               <button type="button" class="btn btn-primary btn-sm" id="btn-df-pick">
                 <span class="icon icon-folder-open icon-sm"></span> <span id="btn-df-pick-label" data-i18n="dfBtnChoose">Choose Folder</span>
               </button>

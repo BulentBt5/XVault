@@ -447,7 +447,7 @@
     const mediaMatches = mediaEp && getPathProfileSlug(mediaEp.pathname) === currentSlug;
     const tweetsMatches = tweetsEp && getPathProfileSlug(tweetsEp.pathname) === currentSlug;
 
-    if (currentPath.endsWith('/media') && mediaMatches) return mediaEp;
+    if (/\/(?:media|photos|videos)$/i.test(currentPath) && mediaMatches) return mediaEp;
     if (mediaMatches && mediaEp.pathname === currentPath) return mediaEp;
     if (tweetsMatches && tweetsEp.pathname === currentPath) return tweetsEp;
     if (mediaMatches) return mediaEp;
